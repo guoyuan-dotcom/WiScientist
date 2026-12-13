@@ -1,0 +1,36 @@
+{
+  "instrument": "ieee_conf",
+  "criteria": {
+    "technical_content": {
+      "label": "Technical content and scientific rigour",
+      "scores": {"5": "Excellent work and contribution to the field", "4": "Solid work of notable importance", "3": "Valid work but limited contribution", "2": "Marginal work and minor contribution", "1": "Poor quality"},
+      "source": "operator (ICC/GLOBECOM reviewer, from memory, 2026-09-25)",
+      "verified": false
+    },
+    "novelty": {
+      "label": "Novelty and originality",
+      "scores": {"5": "Trail-blazing", "4": "Significant original work", "3": "Minor variations on well-explored themes", "2": "Little novelty", "1": "Nothing new"},
+      "source": "operator (ICC/GLOBECOM reviewer, from memory, 2026-09-25)",
+      "verified": false
+    },
+    "presentation": {
+      "label": "Quality of presentation",
+      "scores": {"5": "Excellent", "4": "Well written", "3": "Readable but revision needed", "2": "Substantial revision needed", "1": "Unreadable"},
+      "source": "operator (ICC/GLOBECOM reviewer, from memory, 2026-09-25)",
+      "verified": false
+    },
+    "relevance": {
+      "label": "Relevance and timeliness",
+      "scores": {"5": "Hot topic, timely", "4": "Timely and relevant", "3": "Relevant", "2": "Marginal", "1": "Not relevant"},
+      "source": "operator (ICC/GLOBECOM reviewer, from memory, 2026-09-25)",
+      "verified": false
+    },
+    "recommendation": {
+      "label": "Overall recommendation",
+      "scores": {"5": "Strong accept", "4": "Accept", "3": "Weak accept", "2": "Reject", "1": "Strong reject"},
+      "source": "operator (ICC/GLOBECOM reviewer, from memory, 2026-09-25)",
+      "verified": false
+    }
+  },
+  "confidence": ["high", "medium", "low"]
+}

@@ -1,0 +1,2 @@
+# Optional venv-local Pandoc; pdflatex and pdfunite are supplied by the host.
+pypandoc_binary==1.17

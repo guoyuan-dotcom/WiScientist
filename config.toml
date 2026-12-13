@@ -1,0 +1,44 @@
+[defaults]
+executor = "codex"
+# Absolute path of the Python virtual environment the executor uses; it must lie outside this package.
+executor_python_venv = "/path/to/executor-venv"
+review_enabled = false
+sionna_mode = "auto"
+max_rounds = 2
+evidence_spotcheck_units = 8
+evidence_unit_timeout_s = 120
+evidence_total_budget_s = 1200
+executor_capacity_backoff_s = [120, 300, 600]
+reasoning_effort_in_loop = "medium"
+reasoning_effort_terminal = "max"
+reasoning_effort_audit = "medium"
+terminal_max_output_tokens = 128000
+in_loop_max_output_tokens = 32000
+render_dpi = 150
+max_review_usd_per_run = 50
+
+[executors.codex]
+timeout_seconds = 7200
+reasoning_effort_phase_a = "medium"
+reasoning_effort_phase_b = "medium"
+command = [
+  "codex",
+  "-m", "gpt-6-astra",
+  "-c", "model_reasoning_effort=\"medium\"",
+  "-a", "never",
+  "-s", "workspace-write",
+  "-C", "{run_dir}",
+  "-c", "sandbox_workspace_write.network_access={network}",
+  "{add_dir_flag}", "{shared_library_arg}",
+  "{search_flag}",
+  "exec",
+  "--ephemeral",
+  "--skip-git-repo-check",
+  "--json",
+  "-",
+]
+stdin_message = true
+
+[executors.claude]
+command = ["claude", "-p", "{message}"]
+stdin_message = false

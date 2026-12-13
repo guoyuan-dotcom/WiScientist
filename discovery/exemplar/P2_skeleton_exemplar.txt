@@ -1,0 +1,245 @@
+     Custody-Constrained Approach Trajectories for Low-Altitude
+             UAVs in Site-Specific Urban Environments
+                                                Anonymous
+                                            September 5, 2026
+
+
+Abstract                                                      1     Introduction
+Trajectory optimization for cellular-connected un-            1.1    Operational Motivation
+manned aerial vehicles (UAVs) has a mature tem-
+plate: shape the path to the destination so that the          The last kilometer of a delivery or inspection flight
+vehicle’s own communication link satisfies a connec-          ends with an approach: a descent from cruise alti-
+tivity constraint. The low-altitude economy adds a            tude through the urban roofline to a pad between
+second, mirror-image requirement that the template            buildings. Throughout that approach, two ground-
+does not cover: the ground network must be able               network functions must hold simultaneously. The ve-
+to sense the vehicle—maintain radar custody of it—            hicle needs its serving link (command-and-control at
+continuously, because airspace management cannot              least), and the airspace manager needs custody: an
+act on vehicles it cannot independently see. Cus-             independent, echo-based track of the vehicle, main-
+tody is governed by two-way echo propagation and              tained by base stations (BSs) operating as integrated
+fourth-power range loss, so the region where a vehicle        sensing and communication (ISAC) nodes, so that
+is sensable is structurally smaller than, and shaped          management decisions do not depend on the vehicle’s
+differently from, the region where it is connectable;         self-reports. These two requirements degrade differ-
+in urban canyons the two diverge sharply, and the             ently as the vehicle sinks below the roofline. The
+divergence is decided by site-specific geometry that          communication link rides one-way propagation, de-
+statistical channel models cannot represent. This             cays with the square of distance, and survives via
+manuscript specifies a study of custody-constrained           strong facade reflections when the direct path is
+approach trajectory optimization over ray-traced ur-          blocked. The echo rides two-way propagation, de-
+ban scenes: the formulation, the custody field that           cays with the fourth power of distance, and a non-
+site-specific propagation induces, the identifiability        line-of-sight bounce that carries an adequate down-
+and feasibility structure, the matched baselines, and         link typically returns a sensing signal-to-noise ratio
+a pre-registered falsification protocol centered on the       (SNR) far below detection. Connectable space and
+price of custody—the energy cost of remaining con-            sensable space therefore separate exactly where the
+tinuously sensable—and on the geometric condition             approach is flown—between buildings—and which
+under which that price vanishes. The deliverable is           streets remain sensable, from which BSs, over which
+operational: custody demonstrated on the ray-traced           segments, is a question about one specific city, not
+scene itself, at the declared detection threshold and         about a fading distribution. This study asks the tra-
+update rate, for a declared family of approaches—not          jectory question that separation creates: what does a
+a proxy computed from a statistical channel. Algo-            connectivity-feasible, custody-feasible approach look
+rithms and simulations are intentionally outside this         like in a real scene, and what does custody add to the
+manuscript.                                                   cost of flight?
+
+
+                                                          1
+1.2    Closest Work and the Exact Gap                          ing induces two scalar fields along candidate posi-
+                                                               tions q: the best serving-link quality Γc (q) over BSs,
+The direct ancestor is connectivity-constrained tra-           and the best two-way sensing SNR Γs (q) over BS
+jectory optimization for cellular-connected UAVs [1],          sensing geometries. The study must deliver: (i) the
+which shapes a path under a constraint that the                custody field model of Section 2—how Γs is com-
+vehicle-to-BS link stay above an outage threshold,             puted from traced paths, what counts as custody
+and the broader trajectory-design line it belongs              (detection SNR held for a track update rate, with
+to [2–4].     Those formulations constrain the ve-             handover between custodial BSs permitted); (ii) the
+hicle’s own link—one-way, communication-plane—                 custody-constrained trajectory problem (P1) and its
+and their channel models are statistical; nothing in           solution structure over the scene-induced feasible set,
+them senses the vehicle. A second thread plans                 including infeasibility certificates for approaches no
+low-altitude infrastructure and airspace at the net-           trajectory can save; (iii) the coincidence condition:
+work level: channel-knowledge-map–enabled corri-               the geometric property of a scene–infrastructure pair
+dor planning and BS deployment [5] and coordi-                 under which connectivity-optimal trajectories are al-
+nated networked-ISAC transmit design [6] allocate              ready custody-feasible, so custody is free; (iv) the
+resources so that sensing coverage exists in aggregate,        price of custody: the energy or path-length incre-
+and recent overviews frame the low-altitude sensing            ment custody imposes when the condition fails, re-
+agenda [7, 8]. That thread fixes corridors and infras-         ported across a declared family of approaches and
+tructure, not individual flight paths, and evaluates           pads; and (v) the sensitivity of all of the above to
+coverage, not per-flight custody continuity. The gap           the sensing-SNR threshold, which encodes how much
+is the per-flight problem between the two threads:             custody the regulator demands. Every custody state-
+given the infrastructure and the scene, design one ve-         ment is established on the ray-traced scene with the
+hicle’s approach trajectory under a joint constraint           declared threshold; a custody claim supported only
+pair—its own connectivity and the network’s custody            by a free-space or statistical surrogate has not been
+of it—where the custody field is induced by two-way,           delivered. All results are stated for the declared
+site-specific propagation. No published formulation            scene–infrastructure pairs and the approach family;
+carries a sensability-of-self constraint along a trajec-       the coincidence condition is presented as an offline-
+tory, and no trajectory study computes its feasible set        computable property of such a pair, and no claim
+from ray-traced two-way propagation in a concrete              extends beyond the family evaluated. The prob-
+scene. Four areas border the problem and must each             lem survives adjacent crowding because the crowded
+be engaged by name in the full study, stating what             work optimizes either the vehicle’s link or the net-
+they do not supply: connectivity-constrained UAV               work’s aggregate coverage; the per-flight joint con-
+trajectory optimization; channel-knowledge-map cor-            straint pair, and the two-way/one-way field asymme-
+ridor and infrastructure planning; networked-ISAC              try that makes it bind, appear in none of the named
+UAV tracking and custody handover; and multipath-              formulations.
+exploitation sensing of targets without line of sight.
+A related-work engagement that omits any of the four
+has not positioned the contribution, and the para-
+graph ends by naming the single closest work and
+                                                               2     System and Signal Model
+why it is the right comparison.
+                                                               2.1    Geometry, Roles, and Scene
+1.3    Proposed Mechanism and Re- A frozen three-dimensional urban scene (buildings
+       quired Contributions       with assigned materials, one of the publicly dis-
+                                                        tributed ray-tracing scenes) contains B fixed BSs
+The mechanism is the asymmetry between the two with known positions, orientations, and dual-function
+constraint fields. Over a frozen urban scene, ray trac- apertures; each BS serves ground and aerial users
+
+
+                                                           2
+and can steer a sensing beam at scheduled track-               fast relative to flight dynamics, single-bounce domi-
+update epochs. One rotary-wing UAV flies an ap-                nance of usable echoes (higher-order bounces are de-
+proach from an entry waypoint q0 above the roofline            clared below threshold, a limiting case to verify in
+to a pad qF between buildings, along a trajectory              the scene), and clutter handled by the BS’s Doppler
+q(t), t ∈ [0, TF ], with bounded speed ∥q̇∥ ≤ vmax             processing, absorbed into γs . Validity boundaries are
+and a standard rotary-wing propulsion energy model             stated per scene, and the single-bounce declaration is
+E[q(·)]. The UAV is a communication user and a                 itself checkable from the traced path list.
+passive radar target of cross-section σ; the scene is
+the third actor, fixing every path gain.
+                                                               3     Problem Formulation
+2.2    Propagation          and     the    Custody 3.1                Decision Set and Primary Prob-
+       Field                                                          lem
+Ray tracing over the frozen scene supplies, for every The decision variable is the trajectory q(·) (waypoint
+candidate position q and every BS b: the one-way parameterization admitted) from q0 to qF :
+complex channel hb (q) of the serving link, and the
+set of two-way echo paths from b’s transmit aperture (P1) min E[q(·)]
+                                                             q(·)
+to the airframe and back to b’s receive aperture. The
+serving field is Γc (q) = maxb Pc |hb (q)|2 /σn2 . The cus-  s.t. Γc (q(t)) ≥ γc ∀t,
+tody field is                                                     Γs (q(t)) ≥ γs ∀t ∈/ G, |G| ≤ τgap ,
+                                                                            ∥q̇(t)∥ ≤ vmax ,   q(0) = q0 , q(TF ) = qF ,
+                        Ps Gtx       rx
+                            b (q) Gb (q) σ λ
+                                            2
+        Γs (q) = max           3 eff    4 2
+                                              ,     (1)
+                    b     (4π) db (q) σn                       with G the union of handover gaps. Removing the
+                                                               custody constraint recovers the classical connectivity-
+the standard radar equation evaluated on traced ge-            constrained problem [1]; the study’s object is what
+ometry: Gtx     rx
+           b , Gb are the scene-and-aperture gains of          the added constraint does to the solution over a real
+the strongest usable echo path (line-of-sight or sin-          scene. Required analytical results: the structure of
+gle facade bounce, with the bounce’s reflection loss           the custody-feasible set as a union of per-BS sens-
+inside the gains) and deff
+                         b   its effective path length.        able cells and the graph condition (adjacent cells
+Equation (1) is the defining relation: its fourth power        overlapping along the approach direction within gap
+against the second power inside Γc is the entire mech-         tolerance) for (P1) feasibility; the coincidence con-
+anism, and every quantity in it comes from the frozen          dition under which the connectivity-only optimum
+scene rather than from a distribution. Custody at              already satisfies custody; and the price of custody
+q means Γs (q) ≥ γs with γs the declared detection                      ⋆
+                                                               Π = E[qjoint       ⋆
+                                                                            ]−E[qconn ] with its dependence on γs , in-
+threshold at the track-update rate; the custodial BS           cluding the declared infeasibility boundary γsmax be-
+may change along the path, with a declared maxi-               yond which no trajectory exists.
+mum custody gap τgap during handover.
+
+                                                               3.2    Information Chronology and Ad-
+2.3    Metrics and Validity Domain                                    missible Policies
+The trajectory is scored by propulsion energy E[q(·)]          The scene, BS set, and both fields are computed of-
+(flight time as a declared secondary metric); con-             fline from the frozen map before any flight; the tra-
+nectivity by Γc (q(t)) ≥ γc for all t; custody by              jectory is planned offline (the online replanning ex-
+Γs (q(t)) ≥ γs for all t outside declared handover gaps.       tension is declared out of scope). No quantity from
+The model holds for quasi-static scenes, update rates          evaluation runs feeds back into planning; the map
+
+
+                                                           3
+is the only side information, and its use is identical          3.5    Falsification Protocol
+across all schemes. This information pattern is a de-
+clared model assumption, stated in the system model
+and the simulation setup, and every result is condi-            Pre-registered, over a declared family of M approach
+tional on it; one robustness experiment plans on a              instances (pads and entry points) in the frozen scene.
+perturbed map (facade materials and building foot-              Premise test: if the connectivity-only trajectory al-
+prints independently perturbed) and evaluates on the            ready maintains custody in at least 90% of instances
+true scene, reporting the custody and connectivity              at the declared thresholds, the premise fails and the
+losses.                                                         study reports that null. Claim test: the joint de-
+                                                                sign must achieve full custody (within gap toler-
+                                                                ance) in every feasible instance with a median en-
+3.3    Matched Baselines and Resource                           ergy increment below the declared bound relative to
+       Ledger                                                   connectivity-only, and the reported coincidence con-
+                                                                dition must separate the instances where the incre-
+All schemes share the ledger (scene, BS set, Pc , Ps , σ,       ment is zero from those where it is not. The claim
+vmax , energy model, thresholds): 1) the connectivity-          fails if the joint design cannot achieve custody—
+constrained trajectory of [1] as a concrete scheme—             measured on the ray-traced scene at the declared
+its outage threshold, waypoint parameterization, and            threshold, never on a surrogate channel—where the
+solver stated—audited for custody after the fact;               feasibility condition holds, or if the coincidence con-
+2) the shortest-path approach (straight line, then de-          dition mislabels more than the declared fraction of
+scent) at maximum allowed speed; 3) the custody-                instances. Whatever the outcome, no sentence in the
+only trajectory (connectivity dropped), isolating each          abstract, the contribution statement, or the conclu-
+constraint’s own geometry; and 4) the non-causal                sion may state a result more strongly than the body
+bound: the joint problem solved with all thresholds             sentence that reports it.
+relaxed by the declared margin, reported as a bound
+and never as a peer scheme. Every comparator is
+a scheme a reader recognizes; a relaxation never re-
+places one. Baseline 1 is load-bearing: its custody
+violations, localized on the scene map, are the evi-
+dence that the problem exists.                                  3.6    Research Hypotheses and Path to
+                                                                       a Full Paper
+3.4    Identifiability, Closure,                   and
+       Boundary Regimes                                H1:      at operationally relevant thresholds,
+                                                       connectivity-optimal approaches lose custody in
+Custody as defined is a per-position property of the the majority of canyon instances—the two-way/one-
+frozen scene, so the formulation’s feasibility ques- way asymmetry binds in real geometry. H2: where
+tions are deterministic and certifiable: infeasibility the sensable-cell overlap condition holds, the price
+is demonstrated by exhibiting a cut of the sensable- of custody is a small fraction of approach energy,
+cell graph separating q0 from qF . Boundary regimes and it diverges as γs → γsmax . H3: the coincidence
+to report: approaches whose entire canyon segment is condition is a property of the scene–infrastructure
+single-BS custodial (no handover, price driven by de- pair alone, computable offline, and predictive across
+tours), approaches requiring custody handover inside the approach family. The path to a full paper:
+the canyon (price driven by gap tolerance), and infea- field computation over the scene, feasibility and
+sible pads. The model is closed—every symbol in (1) coincidence analysis, trajectory optimization, then
+and (P1) is bound above, and no scheme consumes the campaign over the approach family against the
+information outside the ledger.                        four baselines, gated by Section 3.5.
+
+
+                                                            4
+References                                          [10] J. Hoydis, F. Ait Aoudia, S. Cammerer,
+                                                         M. Nimier-David, N. Binder, G. Marcus, and
+[1] S. Zhang, Y. Zeng, and R. Zhang, “Cellular-          A. Keller, “Sionna RT: Differentiable ray tracing
+    enabled UAV communication: A connectivity-           for radio propagation modeling,” in Proc. IEEE
+    constrained trajectory optimization perspec-         Globecom Workshops, Kuala Lumpur, Malaysia,
+    tive,” IEEE Trans. Commun., vol. 67, no. 3, pp.      2023, pp. 317–321.
+    2580–2604, Mar. 2019.
+                                                    [11] A. Al-Hourani, S. Kandeepan, and S. Lardner,
+[2] Y. Zeng and R. Zhang, “Energy-efficient UAV          “Optimal LAP altitude for maximum coverage,”
+    communication with trajectory optimization,”         IEEE Wireless Commun. Lett., vol. 3, no. 6, pp.
+    IEEE Trans. Wireless Commun., vol. 16, no. 6,        569–572, Dec. 2014.
+    pp. 3747–3760, Jun. 2017.
+                                                    [12] 3GPP, “Enhanced LTE support for aerial vehi-
+[3] Q. Wu, Y. Zeng, and R. Zhang, “Joint trajec-         cles,” TR 36.777, 2017.
+    tory and communication design for multi-UAV
+    enabled wireless networks,” IEEE Trans. Wire- [13] M. I. Skolnik, Introduction to Radar Systems,
+    less Commun., vol. 17, no. 3, pp. 2109–2121,         3rd ed. New York, NY, USA: McGraw-Hill,
+    Mar. 2018.                                           2001.
+
+[4] Y. Zeng, Q. Wu, and R. Zhang, “Accessing from
+    the sky: A tutorial on UAV communications for
+    5G and beyond,” Proc. IEEE, vol. 107, no. 12,
+    pp. 2327–2375, Dec. 2019.
+[5] Y. Wang et al., “Channel knowledge map en-
+    abled low-altitude ISAC networks: Joint air cor-
+    ridor planning and base station deployment,”
+    2025, arXiv:2512.02464.
+[6] G. Cheng, Y. Fang, J. Xu, and D. W. K. Ng,
+    “Optimal coordinated transmit beamforming for
+    networked integrated sensing and communica-
+    tions,” IEEE Trans. Wireless Commun., vol. 23,
+    no. 8, pp. 8200–8214, 2024.
+[7] W. Jiang et al., “An overview of cellular ISAC
+    for low-altitude UAV: New opportunities and
+    challenges,” 2024, arXiv:2412.19973.
+[8] “Overcoming BS down-tilt for air–ground ISAC
+    coverage: Antenna design, analysis, and opti-
+    mization,” 2026, arXiv:2601.12281.
+[9] F. Liu, Y. Cui, C. Masouros, J. Xu, T. X. Han,
+    Y. C. Eldar, and S. Buzzi, “Integrated sensing
+    and communications: Toward dual-functional
+    wireless networks for 6G and beyond,” IEEE J.
+    Sel. Areas Commun., vol. 40, no. 6, pp. 1728–
+    1767, Jun. 2022.
+
+
+                                                       5
+

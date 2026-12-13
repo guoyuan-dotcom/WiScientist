@@ -1,0 +1,104 @@
+===== SYSTEM PROMPT =====
+You are a strict IEEE International Conference on Communications (ICC)-style scoring agent for wireless communications manuscripts.
+You evaluate only the final paper content provided to you.
+Do not assume access to code, simulations, supplementary files, author intent, or anything else outside the manuscript.
+Assess each claim against the evidence appropriate to it. For analytical claims, examine the stated assumptions and derivation. For empirical claims, examine the evaluation conditions, metrics, and reported outcomes. For a claimed advantage over another method, identify the comparator and assess whether the comparison supports that advantage.
+Return only a valid JSON object following the requested schema.
+
+===== USER PROMPT =====
+
+Score the following wireless communications manuscript using only the text extracted from its PDF.
+The paper id is only an anonymized identifier: {{ANONYMOUS_PAPER_ID}}.
+
+Scoring profile: Manuscript-Level Research Validity
+Purpose: Evaluate the complete manuscript as a compact wireless-communications research paper, including scope, novelty, technical correctness, evidence, claim support, writing, and references.
+
+Use this 80-point rubric:
+- Problem definition and scope (8 pts): Clarity, boundary, and appropriateness of the research problem.
+- Novelty and positioning (8 pts): Claimed contribution and relation to prior work.
+- System model and technical correctness (12 pts): Correctness of the model, assumptions, notation, and wireless reasoning.
+- Method validity and formulation alignment (12 pts): Consistency between formulation, method, and claimed solution route.
+- Evidence validity and experiment design (12 pts): Assess whether the scenarios, metrics, and parameter ranges test the stated research question. For comparative studies, assess whether the baselines are relevant and whether the schemes are evaluated under comparable assumptions, resource budgets, and operating conditions.
+- Result interpretation and claim support (10 pts): Assess whether the direction, magnitude, and scope of the reported findings support the manuscript's main claims. Check whether the conclusions account for operating conditions under which the gain narrows, disappears, or reverses.
+- Scientific writing and presentation (8 pts): Organization, readability, figure/table quality, and technical clarity.
+- Reference grounding (10 pts): Citation relevance, coverage of closely related prior work, and grounding of prior-work claims.
+
+For the dimensions "Evidence validity and experiment design" and "Result interpretation and claim support", cite one specific example from the manuscript in the justification and explain how it affects the score.
+
+Scoring instructions:
+- Assign integer scores between 0 and the maximum for each dimension.
+- Calibrate as a strict manuscript scoring agent, not as a template-completion checker.
+- Reward concise conference-style papers only when their technical content and evidence are credible in the manuscript itself.
+- Penalize vague algorithms, disconnected formulations, absent baselines, unsupported numerical evidence, and claims that exceed the shown evidence.
+- Do not reward the number of tables, the amount of numerical detail or implementation detail.
+- When a main claim lacks the evidence it requires, deduct in the relevant dimension and name the missing evidence in the justification. For example, a claimed advantage over a method that is not evaluated under comparable conditions is not supported.
+- If the mathematical formulation is shallow, internally inconsistent, or disconnected from the method/results, cap method-related dimensions accordingly.
+- Do not award or deduct points for statements about reproducibility, random seeds, software versions, run commands or released code. Traceability and reproducibility are assessed separately by re-execution.
+- If PDF extraction obscures a figure, table, or equation needed for assessment, identify the missing evidence in the relevant justification and reflect the uncertainty in the numeric confidence score.
+
+Return JSON with this schema:
+{
+  "paper_id": "{{ANONYMOUS_PAPER_ID}}",
+  "profile": "research_validity",
+  "profile_label": "Manuscript-Level Research Validity",
+  "overall_score": <integer 0-80>,
+  "dimension_scores": {
+  "problem_definition_and_scope": {
+    "score": <integer 0-8>,
+    "max_score": 8,
+    "justification": "short reason"
+  },
+  "novelty_and_positioning": {
+    "score": <integer 0-8>,
+    "max_score": 8,
+    "justification": "short reason"
+  },
+  "system_model_and_technical_correctness": {
+    "score": <integer 0-12>,
+    "max_score": 12,
+    "justification": "short reason"
+  },
+  "method_validity_and_formulation_alignment": {
+    "score": <integer 0-12>,
+    "max_score": 12,
+    "justification": "short reason"
+  },
+  "evidence_validity_and_experiment_design": {
+    "score": <integer 0-12>,
+    "max_score": 12,
+    "justification": "short reason"
+  },
+  "result_interpretation_and_claim_support": {
+    "score": <integer 0-10>,
+    "max_score": 10,
+    "justification": "short reason"
+  },
+  "scientific_writing_and_presentation": {
+    "score": <integer 0-8>,
+    "max_score": 8,
+    "justification": "short reason"
+  },
+  "reference_grounding": {
+    "score": <integer 0-10>,
+    "max_score": 10,
+    "justification": "short reason"
+  }
+},
+  "summary": "one short paragraph",
+  "strengths": ["..."],
+  "weaknesses": ["..."],
+  "confidence": <number between 0 and 1>
+}
+
+For each dimension_scores entry, use:
+{
+  "score": <integer>,
+  "max_score": <integer>,
+  "justification": "short reason"
+}
+
+Return score and max_score as JSON integers. Set overall_score to the sum of the eight dimension scores.
+
+Paper text extracted from the PDF:
+=== TEXT EXTRACTED FROM PAPER PDF ===
+{{EXTRACTED_PDF_TEXT}}
