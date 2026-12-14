@@ -1586,7 +1586,7 @@ def _v2_verdict_macro_exemptions(run_dir: Path) -> tuple[set[str], list[str]]:
     """
     try:
         from tools import evidence
-    except ImportError:  # wara2.py invokes this file as a script, with tools/ on sys.path.
+    except ImportError:  # wiscientist.py invokes this file as a script, with tools/ on sys.path.
         import evidence
     try:
         protocol = evidence.read_json(run_dir, "sim/protocol.json")

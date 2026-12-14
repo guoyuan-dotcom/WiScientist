@@ -10,7 +10,7 @@ The system consists of three parts.
 
 - **Problem discovery** (`discovery/`) reads contextual documents and technical papers on a given keyword, selects practical scenarios, and writes problem statements.
 - **The research contract** (`contracts/`) is a set of four instruction files that prescribe how the LLM agent, called the executor, conducts a study, records its results, and writes the manuscript.
-- **The controller** (`wara2.py` and `tools/`) launches the executor, registers the evaluation protocol before any evaluation takes place, verifies the recorded results with five checks that involve no LLM, and checks the manuscript against the result data.
+- **The controller** (`wiscientist.py` and `tools/`) launches the executor, registers the evaluation protocol before any evaluation takes place, verifies the recorded results with five checks that involve no LLM, and checks the manuscript against the result data.
 
 The repository also contains the programs with which the paper assesses the studies, namely the tests of traceability and reproducibility and the scoring (`evaluation/`), and the fault injection (`tools/inject_faults.py`). The prompts of problem discovery and the research contract are reproduced in the Supplementary Information of the paper.
 
@@ -18,7 +18,7 @@ The repository also contains the programs with which the paper assesses the stud
 
 | Path | Content |
 |---|---|
-| `wara2.py` | Controller and entry point of its commands |
+| `wiscientist.py` | Controller and entry point of its commands |
 | `tools/evidence.py` | The five verification checks |
 | `tools/gates.py` | Checks of the manuscript, including the tracing of its numbers to the result data |
 | `tools/inject_faults.py` | Fault injection, with the auxiliary programs `budget_sweep.py` and `replay_rebase.py` |
@@ -27,14 +27,14 @@ The repository also contains the programs with which the paper assesses the stud
 | `contracts/` | Research contract, namely `AGENTS.md`, `TASK.md`, `EVIDENCE.md`, and `STYLE.md` |
 | `discovery/` | Problem discovery, with its prompts in `discovery/prompts/` (see `discovery/README.md`) |
 | `tools/ieee_figure.py`, `vendor/ieee_figure.py` | Figure style that the controller copies into a study, the former for optimization-based system design and the latter for performance analysis |
-| `forms/ieee_conf.json` | Scoring form of the optional command `wara2.py evaluate` |
+| `forms/ieee_conf.json` | Scoring form of the optional command `wiscientist.py evaluate` |
 | `config.toml` | Settings of the controller and of the executor |
 | `requirements-executor.txt`, `requirements-review.txt` | Python packages |
 | `runs/`, `library/` | Working directories, empty in the repository |
 
 ## Terminology
 
-The program files use the working name WARA 2.0 for the system, and several terms of the program and instruction files differ from those of the paper. The following table relates them.
+Identifiers inside the program files and the labels of the evaluation data use the working name WARA 2.0 for the system (for instance `WaraError` and `WARA2`), and several terms of the program and instruction files differ from those of the paper. The following table relates them.
 
 | Program and instruction files | Paper |
 |---|---|
@@ -80,7 +80,7 @@ Then complete the following steps.
 ## Verification of the installation
 
 ```bash
-.mac-venv/bin/python wara2.py survey smoke --executor stub
+.mac-venv/bin/python wiscientist.py survey smoke --executor stub
 ```
 
 The command runs the program of problem discovery with a built-in stub in place of the executor, calls no LLM, and ends with the line `SMOKE PASS`. Without `--executor stub`, the same command sends one short request to the executor and thereby tests the connection to it.
@@ -90,7 +90,7 @@ The command runs the program of problem discovery with a built-in stub in place 
 ### Problem discovery
 
 ```bash
-.mac-venv/bin/python wara2.py survey run --topic T1 \
+.mac-venv/bin/python wiscientist.py survey run --topic T1 \
     --keyword "low-altitude UAV sensing and communication" --n-cards 10
 ```
 
@@ -99,7 +99,7 @@ The run reads contextual documents and technical papers on the keyword, selects 
 ### Study
 
 ```bash
-.mac-venv/bin/python wara2.py paper \
+.mac-venv/bin/python wiscientist.py paper \
     --skeleton discovery/library_v3/skeletons/<id>/skeleton.pdf
 ```
 
@@ -116,13 +116,13 @@ The type of study is taken from `skeleton.json` next to the problem statement. I
 An interrupted study is resumed with
 
 ```bash
-.mac-venv/bin/python wara2.py loop --run runs/<directory>
+.mac-venv/bin/python wiscientist.py loop --run runs/<directory>
 ```
 
 and a new manuscript is written from the verified results of a completed study with
 
 ```bash
-.mac-venv/bin/python wara2.py phase-b --source runs/<directory>
+.mac-venv/bin/python wiscientist.py phase-b --source runs/<directory>
 ```
 
 ### Fault injection

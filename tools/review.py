@@ -1974,7 +1974,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         # invoked directly as tools/review.py (whose import root is tools/).
         if str(PROJECT_ROOT) not in sys.path:
             sys.path.insert(0, str(PROJECT_ROOT))
-        from wara2 import load_config
+        from wiscientist import load_config
 
         limits = output_token_limits(load_config().get("defaults", {}))
         key = "terminal_max_output_tokens" if args.mode == "terminal" else "in_loop_max_output_tokens"

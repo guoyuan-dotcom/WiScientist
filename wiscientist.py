@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""WARA 2.0: a thin executor/reviewer orchestration harness."""
+"""WiScientist controller: a thin executor/reviewer orchestration harness."""
 
 from __future__ import annotations
 
@@ -2529,7 +2529,7 @@ def _run_executor_invocation(run_dir: Path, message: str, network: bool) -> dict
             "was hit; its entire process group was terminated. Partial executor "
             "outputs were deliberately left uncommitted for inspection. Commit "
             "the intended partial work inside the run or remove it, then run "
-            f"`python3 wara2.py loop --run {resume_dir}` to resume with a fresh "
+            f"`python3 wiscientist.py loop --run {resume_dir}` to resume with a fresh "
             "executor invocation; resume refuses a dirty worktree."
         )
         if guard_failure is not None:
@@ -5426,7 +5426,7 @@ def discovery_survey_command(args: argparse.Namespace) -> None:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="WARA 2.0 survey/paper executor-reviewer orchestrator"
+        description="WiScientist survey/paper executor-reviewer orchestrator"
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
@@ -5440,7 +5440,7 @@ def build_parser() -> argparse.ArgumentParser:
     phase_b.add_argument("--prepare-only", action="store_true")
     phase_b.set_defaults(handler=phase_b_command)
 
-    survey = subparsers.add_parser("survey", help="run bundled WARA Discovery")
+    survey = subparsers.add_parser("survey", help="run bundled problem discovery")
     survey.add_argument("discovery_command", choices=("run", "smoke", "summary", "check", "retitle", "retarget", "pdf", "reference_set"))
     survey.add_argument("discovery_args", nargs=argparse.REMAINDER)
     survey.set_defaults(handler=discovery_survey_command)
@@ -5495,5 +5495,5 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    sys.modules["wara2"] = sys.modules[__name__]
+    sys.modules["wiscientist"] = sys.modules[__name__]
     raise SystemExit(main())

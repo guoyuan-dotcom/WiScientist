@@ -599,7 +599,7 @@ def _reconcile_canonical_alias(calls):
 
 def _judge_cells(destination, manifest, cells, *, max_usd, client=None,
                  calls_name="calls", budget_roots=None, persist=None, other_cost=0, run_cap=None):
-    import wara2
+    import wiscientist
     if not 0 < max_usd <= 80:
         raise ValueError("Evaluation budget must be in (0, 80] USD")
     check_blind_files(destination, manifest)
@@ -608,7 +608,7 @@ def _judge_cells(destination, manifest, cells, *, max_usd, client=None,
         raise ValueError("Inspect anonymized PDFs and --approve-blind OPERATOR before API evaluation")
     if manifest["prompt_sha256"] != PROMPT_SHA256:
         raise ValueError("Frozen evaluation prompts changed")
-    pricing = wara2._review_pricing(review, MODEL)
+    pricing = wiscientist._review_pricing(review, MODEL)
     if client is None:
         # Independent module never opens .env. Use the operator's environment.
         api_key = os.environ.get("OPENAI_API_KEY", "")
@@ -1085,11 +1085,11 @@ def ieee_conf_request(pdf, prompt):
         "truncation": "disabled", "store": False, "timeout": review.REVIEW_TIMEOUT_SECONDS}
 
 def score_ieee_conf_paper(destination, paper, *, roots, max_usd, client):
-    import wara2
+    import wiscientist
     destination = Path(destination)
     calls = destination/"calls"
     calls.mkdir(exist_ok=True)
-    pricing = wara2._review_pricing(review, MODEL)
+    pricing = wiscientist._review_pricing(review, MODEL)
     rows = []
     for repeat in range(3):
         # Read the operator form at every call, not an embedded duplicate.

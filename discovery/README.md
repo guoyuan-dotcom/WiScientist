@@ -1,6 +1,6 @@
 # Problem discovery
 
-`discover.py` leads from a keyword to scored problem statements. It is run either directly or through the controller, where `wara2.py survey <command> ...` passes its arguments to `discover.py <command> ...`.
+`discover.py` leads from a keyword to scored problem statements. It is run either directly or through the controller, where `wiscientist.py survey <command> ...` passes its arguments to `discover.py <command> ...`.
 
 ## Stages
 

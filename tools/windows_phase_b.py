@@ -4,7 +4,7 @@ import shutil
 
 
 def provision(source: Path) -> Path:
-    import wara2 as w
+    import wiscientist as w
 
     source = source.resolve()
     required = ["ledger.json", "ANALYSIS.md", "results.json", "results.tex",
@@ -82,7 +82,7 @@ def provision(source: Path) -> Path:
 
 
 def command(args) -> None:
-    import wara2 as w
+    import wiscientist as w
     destination = provision(args.source)
     print(f"Prepared Phase B: {destination}", flush=True)
     if not args.prepare_only:
