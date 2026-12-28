@@ -10,6 +10,7 @@ import json
 import math
 import os
 import re
+import shlex
 import signal
 import shutil
 import stat
@@ -26,6 +27,11 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
 
+if __package__:
+    from .config_loader import experiment_root
+else:
+    from config_loader import experiment_root
+
 try:
     import tomllib  # type: ignore[import-not-found]
 except ModuleNotFoundError:  # Python 3.9/3.10 compatibility.
@@ -38,7 +44,7 @@ GIT_HOOKS_CONFIG = f"core.hooksPath={os.devnull}"
 CONTRACTS_DIR = ROOT / "contracts"
 SURVEY_DIR = ROOT / "survey"
 LIBRARY_DIR = ROOT / "library"
-RUNS_DIR = ROOT / "runs"
+RUNS_DIR = experiment_root() or ROOT / "runs"
 TOOLS_DIR = ROOT / "tools"
 PAPER_EXEMPLARS_DIR = CONTRACTS_DIR / "exemplars"
 PRIVATE_RUN_ROOTS = frozenset({".env", "exemplars", ".executor"})
@@ -447,7 +453,7 @@ def unique_run_dir(prefix: str, slug: str) -> Path:
     suffix = 2
     for _ in range(20):
         # Skip existing historical names; only mkdir claims a new name.
-        while candidate.exists():
+        while os.path.lexists(candidate) or os.path.lexists(ROOT / "runs" / candidate.name):
             candidate = RUNS_DIR / f"{base}_{suffix}"
             suffix += 1
         try:
@@ -456,7 +462,7 @@ def unique_run_dir(prefix: str, slug: str) -> Path:
             candidate = RUNS_DIR / f"{base}_{suffix}"
             suffix += 1
             continue
-        print(f"Provisioning directory: {candidate.name}")
+        print(f"Provisioning directory: {candidate}", flush=True)
         return candidate.resolve()
     raise WaraError("Could not reserve a run directory after 20 atomic mkdir attempts")
 
@@ -2636,10 +2642,7 @@ def _run_executor_invocation(run_dir: Path, message: str, network: bool) -> dict
         )
     wall = round(time.perf_counter() - started, 3)
     if timed_out and not protocol_changed:
-        try:
-            resume_dir = run_dir.resolve().relative_to(ROOT).as_posix()
-        except ValueError:
-            resume_dir = str(run_dir.resolve())
+        resume_dir = shlex.quote(str(run_dir.resolve()))
         detail = (
             f"Headless {executor} executor time cap of {timeout_seconds} seconds "
             "was hit; its entire process group was terminated. Partial executor "
@@ -4158,14 +4161,20 @@ def perform_terminal_review(run_dir: Path, smoke_output: bool = False) -> None:
 
 
 def validate_run_path(raw_path: Path) -> Path:
-    run_dir = raw_path if raw_path.is_absolute() else ROOT / raw_path
-    run_dir = run_dir.resolve()
-    try:
-        relative = run_dir.relative_to(RUNS_DIR.resolve())
-    except ValueError as exc:
-        raise WaraError(f"Run must be inside {RUNS_DIR}: {run_dir}") from exc
-    if len(relative.parts) != 1 or not run_dir.is_dir():
-        raise WaraError(f"Run must be one existing direct child of {RUNS_DIR}")
+    legacy = ROOT / "runs"
+    path = raw_path.expanduser()
+    if not path.is_absolute() and len(path.parts) == 1:
+        path = RUNS_DIR / path
+        if not os.path.lexists(path):
+            path = legacy / path.name
+    else:
+        path = ROOT / path
+        # Older commands and logs use runs/<id>. Prefer an existing legacy run.
+        if path.parent == legacy and not os.path.lexists(path):
+            path = RUNS_DIR / path.name
+    run_dir = path.resolve()
+    if run_dir.parent not in {RUNS_DIR.resolve(), legacy.resolve()} or not run_dir.is_dir():
+        raise WaraError(f"Expected an existing run directly under {RUNS_DIR} or {legacy}: {run_dir}")
     if not (run_dir / ".git").is_dir():
         raise WaraError(f"Run is not a Git repository: {run_dir}")
     return run_dir
@@ -4406,7 +4415,7 @@ def paper_command(args: argparse.Namespace) -> None:
         loop_run(run_dir, smoke_output=False)
     if smoke:
         verify_smoke(run_dir, source_hashes)
-        print(f"SMOKE PASS run={run_dir.relative_to(ROOT)}")
+        print(f"SMOKE PASS run={run_dir}")
     else:
         terminal = load_ledger(run_dir)["terminal"]
         print(
@@ -5588,7 +5597,7 @@ def build_parser() -> argparse.ArgumentParser:
     paper.set_defaults(handler=paper_command)
 
     loop = subparsers.add_parser("loop", help="resume an existing paper or survey run")
-    loop.add_argument("--run", required=True, type=Path, help="runs/<run_dir>")
+    loop.add_argument("--run", required=True, type=Path, help="run ID, absolute run directory or runs/<id>")
     loop.add_argument(
         "--max-review-usd",
         type=float,

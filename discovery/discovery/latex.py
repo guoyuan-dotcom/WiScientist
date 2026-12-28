@@ -558,7 +558,8 @@ def build_pdf(skeleton_md_path: Path, out_dir: Optional[Path] = None,
         return None
     out_dir = out_dir or skeleton_md_path.parent
     if library_root is None:
-        cand = Path(__file__).resolve().parent.parent / "library_v3"
+        from config_loader import discovery_root
+        cand = discovery_root() / "library_v3"
         library_root = cand if cand.exists() else None
     md = skeleton_md_path.read_text(encoding="utf-8")
     md = resolve_references(md, library_root)

@@ -31,7 +31,7 @@ The repository also contains the programs with which the paper assesses the stud
 | `config.toml` | Settings of the controller and of the executor |
 | `pyproject.toml`, `uv.lock`, `.python-version` | Controller dependencies, locked versions and Python version |
 | `requirements-executor.txt` | Separate host executor dependencies for macOS |
-| `runs/`, `library/` | Working directories, empty in the repository |
+| `runs/`, `library/` | Standalone and legacy working directories |
 
 ## Terminology
 
@@ -90,6 +90,17 @@ The command runs the program of problem discovery with a built-in stub in place 
 
 ## Usage
 
+### Experiment paths
+
+Under Auto-Paper2ALE, WiScientist writes to `../Auto-Paper2ALE-workspaces/experiments/wiscientist/` relative to the main repository. Set `AUTO_PAPER2ALE_WORKSPACE` before starting the controller to change the workspace root. Relative values resolve from the main repository. A standalone checkout with no override keeps its original layout.
+
+From the WiScientist directory, these commands set the shell variables used below.
+
+```bash
+WI_RUNS=$(uv run python -c 'from wiscientist import RUNS_DIR; print(RUNS_DIR)')
+WI_DISCOVERY=$(uv run python -c 'from config_loader import discovery_root; print(discovery_root())')
+```
+
 ### Problem discovery
 
 ```bash
@@ -97,16 +108,16 @@ uv run python wiscientist.py survey run --topic T1 \
     --keyword "low-altitude UAV sensing and communication" --n-cards 10
 ```
 
-The run reads contextual documents and technical papers on the keyword, selects practical scenarios, proposes candidate problems, and writes and scores one problem statement for each candidate problem. Every problem statement is stored under `discovery/library_v3/skeletons/<id>/` as `skeleton.md`, `skeleton.json`, and `skeleton.pdf`, and `discovery/library_v3/portfolio.md` lists all of them with their scores. `discovery/README.md` describes the stages and their options.
+The run reads contextual documents and technical papers on the keyword, selects practical scenarios, proposes candidate problems, and writes and scores one problem statement for each candidate problem. Each statement is stored under `$WI_DISCOVERY/library_v3/skeletons/<id>/` as `skeleton.md`, `skeleton.json`, and `skeleton.pdf`. The file `$WI_DISCOVERY/library_v3/portfolio.md` lists all of them with their scores. `discovery/README.md` describes the stages and their options.
 
 ### Study
 
 ```bash
 uv run python wiscientist.py paper \
-    --skeleton discovery/library_v3/skeletons/<id>/skeleton.pdf
+    --skeleton "$WI_DISCOVERY/library_v3/skeletons/<id>/skeleton.pdf"
 ```
 
-The controller creates a directory under `runs/`, which is a Git repository of its own, and conducts the study in the following steps.
+The controller prints the absolute path of the new Git repository under `$WI_RUNS` and conducts the study in the following steps.
 
 1. The executor formulates the problem, writes the simulation code under `sim/`, and writes the evaluation protocol `sim/protocol.json`. The controller registers the protocol in a commit before any evaluation result exists.
 2. The executor carries out the evaluation and records `results.json`, `results.tex`, `ANALYSIS.md`, `STATUS.md`, and the figures.
@@ -116,22 +127,22 @@ The controller creates a directory under `runs/`, which is a Git repository of i
 
 The type of study is taken from `skeleton.json` next to the problem statement. It can also be set with `--paper-type design` or `--paper-type analysis`, the latter together with `--analysis-kind`. The option `--sionna on|off|auto` determines whether the study is evaluated by ray tracing, and `--executor codex|claude` selects the executor.
 
-An interrupted study is resumed with
+To resume, replace `<directory>` with the run ID printed at startup. Absolute run paths and legacy `runs/<directory>` paths also work.
 
 ```bash
-uv run python wiscientist.py loop --run runs/<directory>
+uv run python wiscientist.py loop --run "<directory>"
 ```
 
-and a new manuscript is written from the verified results of a completed study with
+To write a new manuscript from the verified results of a completed study, run
 
 ```bash
-uv run python wiscientist.py phase-b --source runs/<directory>
+uv run python wiscientist.py phase-b --source "$WI_RUNS/<directory>"
 ```
 
 ### Fault injection
 
 ```bash
-uv run python tools/inject_faults.py make --run runs/<directory> --out runs_injected \
+uv run python tools/inject_faults.py make --run "$WI_RUNS/<directory>" --out runs_injected \
     --python ~/wiscientist-executor/bin/python
 uv run python tools/inject_faults.py detect --copies runs_injected/<directory>__* \
     --python ~/wiscientist-executor/bin/python --out injection_mechanical.json

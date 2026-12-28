@@ -28,6 +28,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(HERE))
 
+from config_loader import discovery_root  # noqa: E402
 from discovery import executors, stages, latex, report  # noqa: E402
 from discovery.library import Library  # noqa: E402
 
@@ -35,21 +36,24 @@ STAGES = ["context", "technical", "scenes", "skeletons", "score", "report"]
 
 
 def build_parser() -> argparse.ArgumentParser:
+    data_root = discovery_root()
+    library = str(data_root / "library_v3")
+    runs = str(data_root / "runs")
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
     ref = sub.add_parser("reference_set", help="propose 8--10 metadata-verified references; no PDF downloads")
     ref.add_argument("--topic", required=True)
     ref.add_argument("--genre", required=True, choices=("design", "analysis"))
     ref.add_argument("--pages", required=True, type=int, choices=(6, 13))
-    ref.add_argument("--library", default=str(HERE / "library_v3"))
+    ref.add_argument("--library", default=library)
     ref.add_argument("--candidates", type=Path)
     ref.add_argument("--keyword")
     r = sub.add_parser("run")
     r.add_argument("--topic", required=True, help="topic id, e.g. T1")
     r.add_argument("--keyword", required=True)
     r.add_argument("--paper-type", choices=("design", "analysis"), default="design")
-    r.add_argument("--library", default=str(HERE / "library_v3"))
-    r.add_argument("--runs", default=str(HERE / "runs"))
+    r.add_argument("--library", default=library)
+    r.add_argument("--runs", default=runs)
     r.add_argument("--executor", default="codex", choices=["codex", "claude", "stub"])
     r.add_argument("--model", default="", help="default: gpt-6-astra for codex, opus for claude")
     r.add_argument("--reasoning-effort", default="high", help="codex only")
@@ -69,17 +73,18 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--pdf-style", default="article", choices=["article", "ieee"],
                    help="article = the P2 exemplar look (default); ieee = IEEEtran conference")
     s = sub.add_parser("summary")
-    s.add_argument("--library", default=str(HERE / "library_v3"))
+    s.add_argument("--library", default=library)
     p = sub.add_parser("pdf")
     p.add_argument("skeleton_md")
+    p.add_argument("--library", default=library)
     p.add_argument("--style", default="article", choices=["article", "ieee"],
                    help="article = the P2 exemplar look (default); ieee = IEEEtran conference")
     c = sub.add_parser("check", help="every pointer in every skeleton resolves to a library record")
-    c.add_argument("--library", default=str(HERE / "library_v3"))
+    c.add_argument("--library", default=library)
     t = sub.add_parser("retitle", help="rewrite a topic's skeleton titles in ComSoc style (one executor call), rebuild PDFs")
     t.add_argument("--topic", required=True)
-    t.add_argument("--library", default=str(HERE / "library_v3"))
-    t.add_argument("--runs", default=str(HERE / "runs"))
+    t.add_argument("--library", default=library)
+    t.add_argument("--runs", default=runs)
     t.add_argument("--run-id", default="")
     t.add_argument("--executor", default="codex", choices=["codex", "claude", "stub"])
     t.add_argument("--model", default="")
@@ -91,8 +96,8 @@ def build_parser() -> argparse.ArgumentParser:
     rt.add_argument("--skeleton", required=True, help="source id, e.g. sk:T2-04; destination adds a")
     rt.add_argument("--paper-type", choices=("analysis",), required=True)
     rt.add_argument("--analysis-kind", choices=("A1", "A2", "A3"), required=True)
-    rt.add_argument("--library", default=str(HERE / "library_v3"))
-    rt.add_argument("--runs", default=str(HERE / "runs"))
+    rt.add_argument("--library", default=library)
+    rt.add_argument("--runs", default=runs)
     rt.add_argument("--run-id", default="")
     rt.add_argument("--executor", choices=("codex", "claude", "stub"), default="codex")
     rt.add_argument("--model", default="")
@@ -106,7 +111,7 @@ def build_parser() -> argparse.ArgumentParser:
     m.add_argument("--model", default="")
     m.add_argument("--reasoning-effort", default="low")
     m.add_argument("--codex-bin", default="")
-    m.add_argument("--runs", default=str(HERE / "runs"))
+    m.add_argument("--runs", default=runs)
     return ap
 
 
@@ -157,7 +162,7 @@ def main(argv: list[str] | None = None) -> int:
         changes = stages.retitle_topic(lib, run_dir, args.topic, spec)
         for c in changes:
             md = Path(next(s for s in lib.load("skeletons") if s["id"] == c["id"])["path_md"])
-            pdf = latex.build_pdf(md, style=args.pdf_style) if md.exists() else None
+            pdf = latex.build_pdf(md, library_root=lib.root, style=args.pdf_style) if md.exists() else None
             stages.attach_pdf(lib, c["id"], pdf)
             print(json.dumps({**c, "pdf": str(pdf) if pdf else None}, ensure_ascii=False), flush=True)
         print(f"retitled {len(changes)} skeleton(s)")
@@ -174,7 +179,7 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(Library(Path(args.library)).summary(), indent=2))
         return 0
     if args.cmd == "pdf":
-        out = latex.build_pdf(Path(args.skeleton_md), style=args.style)
+        out = latex.build_pdf(Path(args.skeleton_md), library_root=Path(args.library), style=args.style)
         print(out or "no pdf (pandoc/pdflatex missing or build failed)")
         return 0
 
@@ -215,7 +220,7 @@ def main(argv: list[str] | None = None) -> int:
                 rec = f.result()
                 if rec.get("ok"):
                     try:
-                        pdf = latex.build_pdf(Path(rec["path_md"]), style=args.pdf_style)
+                        pdf = latex.build_pdf(Path(rec["path_md"]), library_root=lib.root, style=args.pdf_style)
                     except Exception as exc:  # a PDF failure must not stop the other writers
                         print(f"pdf build failed for {rec['id']}: {exc}", file=sys.stderr, flush=True)
                         pdf = None
