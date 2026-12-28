@@ -29,7 +29,8 @@ The repository also contains the programs with which the paper assesses the stud
 | `tools/ieee_figure.py`, `vendor/ieee_figure.py` | Figure style that the controller copies into a study, the former for optimization-based system design and the latter for performance analysis |
 | `forms/ieee_conf.json` | Scoring form of the optional command `wiscientist.py evaluate` |
 | `config.toml` | Settings of the controller and of the executor |
-| `requirements-executor.txt`, `requirements-review.txt` | Python packages |
+| `pyproject.toml`, `uv.lock`, `.python-version` | Controller dependencies, locked versions and Python version |
+| `requirements-executor.txt` | Separate host executor dependencies for macOS |
 | `runs/`, `library/` | Working directories, empty in the repository |
 
 ## Terminology
@@ -53,22 +54,24 @@ Identifiers inside the program files and the labels of the evaluation data use t
 
 ## System requirements
 
-- macOS. The controller confines the executor and repeats registered computations inside the system sandbox (`sandbox-exec`), and a study cannot pass the verification on a host without this sandbox. The code was tested on macOS 26 (Apple silicon).
-- Python 3.11, Git, a TeX distribution with `latexmk` and `pdflatex`, and the Poppler utilities (`pdfinfo`, `pdfunite`).
-- An LLM agent with a command-line interface that serves as the executor. `config.toml` defines Codex CLI, which is the default, and Claude Code. The agent must be installed and signed in.
+- uv, Python 3.11, Git and the Poppler utilities (`pdfinfo`, `pdfunite`).
+- Linux with Auto-Paper2ALE uses sbx for Codex and TeX, and Docker for offline evidence replay. See the [parent installation guide](../../README.md) for the two local images. Model calls require sbx authentication.
+- The upstream macOS workflow uses `sandbox-exec`, a local authenticated executor CLI and a TeX distribution with `latexmk` and `pdflatex`.
 
 ## Installation
 
-The following commands are run in the root directory of the repository.
+Run the following commands from the WiScientist directory. The controller, Discovery, review tools and Pandoc share the project environment in `.venv`. Use `uv run` without activating it.
 
 ```bash
-# Environment of the controller. The directory name .mac-venv is fixed in the code.
-python3 -m venv .mac-venv
-.mac-venv/bin/pip install -r requirements-review.txt -r discovery/requirements-pdf.txt pypdf
+uv sync --locked
+uv run python wiscientist.py --help
+```
 
-# Environment in which the executor runs its computations. It must lie outside the repository.
-python3.11 -m venv ~/wiscientist-executor
-~/wiscientist-executor/bin/pip install -r requirements-executor.txt
+For the Linux Codex workflow, the scientific Python environment is part of the images. The following separate host executor setup applies to macOS.
+
+```bash
+uv venv --python 3.11 ~/wiscientist-executor
+uv pip install --python ~/wiscientist-executor/bin/python -r requirements-executor.txt
 ```
 
 Then complete the following steps.
@@ -80,7 +83,7 @@ Then complete the following steps.
 ## Verification of the installation
 
 ```bash
-.mac-venv/bin/python wiscientist.py survey smoke --executor stub
+uv run python wiscientist.py survey smoke --executor stub
 ```
 
 The command runs the program of problem discovery with a built-in stub in place of the executor, calls no LLM, and ends with the line `SMOKE PASS`. Without `--executor stub`, the same command sends one short request to the executor and thereby tests the connection to it.
@@ -90,7 +93,7 @@ The command runs the program of problem discovery with a built-in stub in place 
 ### Problem discovery
 
 ```bash
-.mac-venv/bin/python wiscientist.py survey run --topic T1 \
+uv run python wiscientist.py survey run --topic T1 \
     --keyword "low-altitude UAV sensing and communication" --n-cards 10
 ```
 
@@ -99,7 +102,7 @@ The run reads contextual documents and technical papers on the keyword, selects 
 ### Study
 
 ```bash
-.mac-venv/bin/python wiscientist.py paper \
+uv run python wiscientist.py paper \
     --skeleton discovery/library_v3/skeletons/<id>/skeleton.pdf
 ```
 
@@ -116,23 +119,23 @@ The type of study is taken from `skeleton.json` next to the problem statement. I
 An interrupted study is resumed with
 
 ```bash
-.mac-venv/bin/python wiscientist.py loop --run runs/<directory>
+uv run python wiscientist.py loop --run runs/<directory>
 ```
 
 and a new manuscript is written from the verified results of a completed study with
 
 ```bash
-.mac-venv/bin/python wiscientist.py phase-b --source runs/<directory>
+uv run python wiscientist.py phase-b --source runs/<directory>
 ```
 
 ### Fault injection
 
 ```bash
-.mac-venv/bin/python tools/inject_faults.py make --run runs/<directory> --out runs_injected \
+uv run python tools/inject_faults.py make --run runs/<directory> --out runs_injected \
     --python ~/wiscientist-executor/bin/python
-.mac-venv/bin/python tools/inject_faults.py detect --copies runs_injected/<directory>__* \
+uv run python tools/inject_faults.py detect --copies runs_injected/<directory>__* \
     --python ~/wiscientist-executor/bin/python --out injection_mechanical.json
-.mac-venv/bin/python tools/inject_faults.py tally --mechanical injection_mechanical.json \
+uv run python tools/inject_faults.py tally --mechanical injection_mechanical.json \
     --out injection_results.json
 ```
 
@@ -148,7 +151,7 @@ The research contract and the controller also provide a check by a colleague bet
 
 ## Configuration
 
-`config.toml` contains the settings of the controller. The entries `[executors.codex]` and `[executors.claude]` give the commands with which the executor is launched, and the command of Codex CLI names the model and the reasoning effort. `timeout_seconds` limits one invocation. In the verification, `evidence_spotcheck_units` is the number of simulation runs that the controller repeats, `evidence_unit_timeout_s` limits one of them, and `evidence_total_budget_s` limits all of them together.
+`config.toml` contains the controller settings and the commands for local executors. The Linux Codex workflow reads [codex.yaml](../../configs/wiscientist/codex.yaml) and [sandbox.yaml](../../configs/wiscientist/sandbox.yaml) from Auto-Paper2ALE. `timeout_seconds` limits one invocation. In the verification, `evidence_spotcheck_units` is the number of simulation runs that the controller repeats, `evidence_unit_timeout_s` limits one of them, and `evidence_total_budget_s` limits all of them together.
 
 ## Data availability
 

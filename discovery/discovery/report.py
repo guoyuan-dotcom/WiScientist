@@ -113,7 +113,8 @@ def bundle(lib: Library, topic: str, label: str, out_dir: Path) -> Path | None:
     """One PDF per topic: a ranking-table cover page followed by the ten skeleton PDFs in rank order."""
     import shutil
     import subprocess
-    if not (shutil.which("pdflatex") and shutil.which("pdfunite")):
+    import sys
+    if not shutil.which("pdfunite") or (sys.platform != "linux" and not shutil.which("pdflatex")):
         return None
     scores = latest_scores(lib)
     latest = {}
@@ -146,11 +147,16 @@ def bundle(lib: Library, topic: str, label: str, out_dir: Path) -> Path | None:
     tex.append(r"\end{document}")
     cover = out_dir / f"{topic}_cover.tex"
     cover.write_text("\n".join(tex), encoding="utf-8")
-    r = subprocess.run(["pdflatex", "-interaction=nonstopmode", "-halt-on-error", cover.name],
-                       cwd=str(out_dir), capture_output=True, timeout=120)
     cover_pdf = out_dir / f"{topic}_cover.pdf"
-    if r.returncode or not cover_pdf.exists():
-        return None
+    if sys.platform == "linux":
+        from runtime.linux import compile_discovery_tex
+        if not compile_discovery_tex(cover, timeout_s=120):
+            return None
+    else:
+        r = subprocess.run(["pdflatex", "-interaction=nonstopmode", "-halt-on-error", cover.name],
+                           cwd=str(out_dir), capture_output=True, timeout=120)
+        if r.returncode or not cover_pdf.exists():
+            return None
     merged = out_dir / f"{topic}_skeletons_ranked.pdf"
     subprocess.run(["pdfunite", str(cover_pdf), *pdfs, str(merged)], check=True, timeout=120)
     for ext in (".tex", ".aux", ".log", ".pdf"):

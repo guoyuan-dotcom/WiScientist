@@ -12,6 +12,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 from typing import Optional
 
@@ -459,7 +460,7 @@ def pandoc_binary() -> str | None:
 def _pandoc(md: str) -> str:
     binary = pandoc_binary()
     if binary is None:
-        raise RuntimeError("pandoc missing (PATH or discovery/requirements-pdf.txt)")
+        raise RuntimeError("Pandoc missing. Run `uv sync --locked` in the WiScientist directory.")
     proc = subprocess.run([binary, "-f", "markdown+tex_math_single_backslash", "-t", "latex", "--wrap=none", "--shift-heading-level-by=-1"],
                           input=md, capture_output=True, text=True, timeout=120)
     if proc.returncode != 0:
@@ -553,7 +554,7 @@ def _shrink_overfull_displays(tex_path: Path, log_path: Path, min_pt: float = 2.
 def build_pdf(skeleton_md_path: Path, out_dir: Optional[Path] = None,
               library_root: Optional[Path] = None, style: str = "article") -> Optional[Path]:
     """style: 'article' (the P2 exemplar look, default) or 'ieee' (IEEEtran conference)."""
-    if not (pandoc_binary() and shutil.which("pdflatex")):
+    if not pandoc_binary() or (sys.platform != "linux" and not shutil.which("pdflatex")):
         return None
     out_dir = out_dir or skeleton_md_path.parent
     if library_root is None:
@@ -586,13 +587,19 @@ def build_pdf(skeleton_md_path: Path, out_dir: Optional[Path] = None,
         env = dict(os.environ)
         env["TEXINPUTS"] = f"{shim}:" + env.get("TEXINPUTS", "")
     def _compile():
+        if sys.platform == "linux":
+            from runtime.linux import compile_discovery_tex
+            return compile_discovery_tex(out_dir / "main.tex", timeout_s=300)
         for _ in range(2):
             subprocess.run(["pdflatex", "-interaction=nonstopmode", "-halt-on-error", "main.tex"],
                            cwd=str(out_dir), capture_output=True, timeout=300, env=env)  # bytes: TeX logs are not UTF-8
-    _compile()
+        return True
+    if not _compile():
+        return None
     # last resort for displays that still overflow: scale them to the column width and compile again
     if _shrink_overfull_displays(out_dir / "main.tex", out_dir / "main.log"):
-        _compile()
+        if not _compile():
+            return None
     pdf = out_dir / "main.pdf"
     if not pdf.exists():
         return None

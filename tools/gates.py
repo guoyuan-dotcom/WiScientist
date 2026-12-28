@@ -21,6 +21,9 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Iterable, Sequence
 
+if __name__ == "__main__" and not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 try:
     from tools.gate_source import MappedTex, mapped_sub, mapped_transform, location as _location
 except ImportError:  # Also invoked as python tools/gates.py by the harness.
@@ -472,6 +475,7 @@ def build_gate(run_dir: Path, *, read_only: bool = False) -> GateResult:
     with tempfile.TemporaryDirectory(prefix="wara-gate-build-") as temporary:
         work = Path(temporary) / "paper"
         excluded = shutil.ignore_patterns(".git", ".env", ".env.*", ".codex*", "scratch",
+                                          ".executor", "ledger.json*", ".ledger.json.*", "evaluation", "launch.log",
                                           "review", "exemplars", ".venv", "venv", "__pycache__")
 
         def ignore_private_and_links(directory, names):
@@ -498,7 +502,7 @@ def _build_gate_workspace(run_dir: Path) -> GateResult:
         return GateResult("build", False, "main.tex is missing", (str(main_tex),))
 
     latexmk = shutil.which("latexmk")
-    if not latexmk:
+    if sys.platform != "linux" and not latexmk:
         return GateResult(
             "build",
             False,
@@ -515,15 +519,16 @@ def _build_gate_workspace(run_dir: Path) -> GateResult:
         "main.tex",
     ]
     try:
-        completed = subprocess.run(
-            command,
-            cwd=run_dir,
-            capture_output=True,
-            text=True,
-            errors="replace",
-            timeout=BUILD_TIMEOUT_SECONDS,
-            check=False,
-        )
+        if sys.platform == "linux":
+            from runtime.linux import compile_paper
+            from sandbox import SandboxError
+            try:
+                completed = compile_paper(run_dir, command[1:], BUILD_TIMEOUT_SECONDS)
+            except (SandboxError, OSError, ValueError) as exc:
+                return GateResult("build", False, "Sandboxed LaTeX build failed", (str(exc),))
+        else:
+            completed = subprocess.run(command, cwd=run_dir, capture_output=True, text=True,
+                                       errors="replace", timeout=BUILD_TIMEOUT_SECONDS, check=False)
     except subprocess.TimeoutExpired:
         return GateResult(
             "build",

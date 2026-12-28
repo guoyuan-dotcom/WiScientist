@@ -52,14 +52,14 @@ def paper_preflight(root: Path, config: dict) -> dict:
     for executable in ('latexmk', 'pdflatex', 'pdfinfo'):
         if shutil.which(executable) is None:
             raise RuntimePreflightError(f'Missing executable: {executable}')
-    python = root / '.mac-venv/bin/python'
+    python = root / '.venv/bin/python'
     if not os.access(python, os.X_OK):
-        raise RuntimePreflightError('Missing .mac-venv/bin/python')
+        raise RuntimePreflightError('Missing .venv/bin/python. Run `uv sync --locked` in the WiScientist directory.')
     for package in ('fitz', 'pypdf'):
         probe = subprocess.run([str(python), '-I', '-B', '-c', f'import {package}'],
                                capture_output=True, text=True, timeout=30)
         if probe.returncode:
-            raise RuntimePreflightError(f'Missing or unusable {package} in .mac-venv')
+            raise RuntimePreflightError(f'Missing or unusable {package} in .venv')
     return runtime_record(root, config)
 
 

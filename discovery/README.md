@@ -5,7 +5,7 @@
 ## Stages
 
 ```bash
-python discover.py run --topic T1 --keyword "low-altitude UAV sensing and communication" --n-cards 10
+uv run python discover.py run --topic T1 --keyword "low-altitude UAV sensing and communication" --n-cards 10
 ```
 
 A run passes through six stages. Each stage calls the executor with one prompt from `prompts/` and stores validated records in the library.
@@ -45,4 +45,4 @@ The prompts for writing and scoring contain an exemplar problem statement. For o
 
 ## Other files
 
-`vendor_tex/` contains a class file that approximates the IEEE conference layout and a bibliography style. The directory is added to the search path of TeX when a problem statement is typeset. `requirements-pdf.txt` names the package that provides Pandoc for the typesetting.
+`vendor_tex/` contains a class file that approximates the IEEE conference layout and a bibliography style for local builds. The parent WiScientist uv project provides Pandoc through `pypandoc-binary`. On Linux, TeX runs in the offline sbx template.

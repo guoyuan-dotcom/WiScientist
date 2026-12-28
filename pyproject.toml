@@ -1,0 +1,17 @@
+[project]
+name = "wiscientist"
+version = "1.0.0"
+description = "WiScientist controller, problem discovery, review and PDF tools"
+requires-python = ">=3.11,<3.12"
+dependencies = [
+    "openai>=3.6,<4",
+    "pymupdf>=1.28,<2",
+    "pypandoc-binary==1.17",
+    "pypdf",
+    "python-dotenv>=1.2,<2",
+    "pyyaml>=6,<7",
+]
+
+[tool.uv]
+# Run the controller and its tools directly from the checkout.
+package = false

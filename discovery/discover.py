@@ -25,6 +25,7 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(HERE))
 
 from discovery import executors, stages, latex, report  # noqa: E402
@@ -52,7 +53,7 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--executor", default="codex", choices=["codex", "claude", "stub"])
     r.add_argument("--model", default="", help="default: gpt-6-astra for codex, opus for claude")
     r.add_argument("--reasoning-effort", default="high", help="codex only")
-    r.add_argument("--codex-bin", default="", help="codex binary; default: $CODEX_BIN, then PATH, then the ChatGPT app copy")
+    r.add_argument("--codex-bin", default="", help="Codex binary inside sbx on Linux, local CLI on other platforms")
     r.add_argument("--timeout", type=int, default=3600, help="seconds per executor call (reading stages get at least 5400)")
     r.add_argument("--n-sources", type=int, default=8)
     r.add_argument("--n-papers", type=int, default=12)
