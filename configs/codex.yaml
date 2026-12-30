@@ -1,0 +1,6 @@
+# Linux Codex defaults. Set model to a model available to your account.
+model: gpt-6-astra
+reasoning_effort: high
+timeout_seconds: 7200
+# Enable literature search in network-enabled stages only.
+network: true

@@ -37,7 +37,7 @@ The file `prompts/reading_agent_task.md` combines the two reading stages and the
 
 ## Library
 
-In Auto-Paper2ALE the paths below are relative to `$AUTO_PAPER2ALE_WORKSPACE/experiments/wiscientist/discovery/`. The default workspace is `../Auto-Paper2ALE-workspaces` relative to the main repository. A standalone checkout with no override uses this source directory. Use `--library` and `--runs` to override the corresponding paths on individual commands.
+The paths below default to this directory. When `WISCIENTIST_WORKSPACE` is set, data lives in its `discovery/` subdirectory. Relative workspace paths resolve from the WiScientist repository root. Use `--library` and `--runs` to override individual paths.
 
 The library is a set of append-only JSON Lines files under `library_v3/`, namely `sources`, `papers`, `notes`, `scenes`, `cards`, `skeletons`, `scores`, `runs`, and `links`. Every problem statement is stored under `library_v3/skeletons/<id>/` as `skeleton.md`, `skeleton.json`, and `skeleton.pdf`. The working files and the receipts of the executor are kept under `runs/`.
 

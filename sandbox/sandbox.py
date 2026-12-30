@@ -24,10 +24,7 @@ from uuid import uuid4
 
 from .resources import SandboxSpec
 
-if __package__ == "sandbox":
-    from runtime.process_io import cli_environment, kill_group, pump
-else:
-    from ..runtime.process_io import cli_environment, kill_group, pump
+from runtime.process_io import cli_environment, kill_group, pump
 
 
 _OUTPUT_LIMIT = 8_000_000

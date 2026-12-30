@@ -1,6 +1,6 @@
 """One synchronous Codex CLI invocation on POSIX, with no controller state.
 
-In Auto-Paper2ALE, run_codex reads configs/wiscientist/codex.yaml by default.
+run_codex reads configs/codex.yaml by default.
 Pass an explicit YAML path or a complete CodexRunConfig to replace that file.
 For a one-off override, load the file and change only the desired fields:
 
@@ -26,13 +26,8 @@ from typing import Any
 
 from .process_io import cli_environment, kill_group, pump
 
-# Support both the submodule CLI and imports from the Auto-Paper2ALE root.
-if __package__ == "runtime":
-    from config_loader.load_codex_config import CodexRunConfig, load_codex_config, override_options
-    from sandbox import SandboxError, SbxSession
-else:
-    from ..config_loader.load_codex_config import CodexRunConfig, load_codex_config, override_options
-    from ..sandbox import SandboxError, SbxSession
+from config_loader.load_codex_config import CodexRunConfig, load_codex_config, override_options
+from sandbox import SandboxError, SbxSession
 
 # Keep the pre-refactor imports working for callers of runtime.codex_runner.
 __all__ = [

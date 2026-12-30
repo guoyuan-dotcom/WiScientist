@@ -1,0 +1,20 @@
+# Per-instance limits. The controller supplies task-specific mounts.
+sbx:
+  image: wiscientist-codex:local
+  guest_workspace: /workspace
+  limits: {cpus: 4, memory_mib: 16384}
+  network:
+    # Inherit the sbx policy and allow these additional research sites.
+    mode: policy
+    allow_hosts:
+      - api.crossref.org:443
+      - doi.org:443
+      - arxiv.org:443
+      - export.arxiv.org:443
+      - ieeexplore.ieee.org:443
+
+docker:
+  image: wiscientist-evidence:local
+  guest_workspace: /workspace
+  limits: {cpus: 4, memory_mib: 16384, pids_limit: 256}
+  network: {mode: none}

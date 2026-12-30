@@ -17,7 +17,7 @@ class SandboxConfigTests(unittest.TestCase):
         self.workspace.mkdir()
         self.inputs = root / "inputs"
         self.inputs.mkdir()
-        self.source = root / "configs/wiscientist/sandbox.yaml"
+        self.source = root / "configs/sandbox.yaml"
         self.source.parent.mkdir(parents=True)
         self.source.write_text("""\
 sbx:
@@ -32,7 +32,7 @@ docker:
   limits: {cpus: 1, memory_mib: 2048, pids_limit: 64}
   network: {mode: none}
 """)
-        self.enterContext(patch.object(config_loader, "_PACKAGE_ROOT", root / "modules/wiscientist"))
+        self.enterContext(patch.object(config_loader, "_PACKAGE_ROOT", root))
 
     def test_sbx_policy_binds_only_caller_supplied_paths(self):
         config = load_sandbox_config()
@@ -105,7 +105,7 @@ docker:
             load_sandbox_config(alternate)
         alternate.write_text("docker: {image: custom:v2}")
         with patch.object(config_loader, "_PACKAGE_ROOT", self.workspace):
-            with self.assertRaisesRegex(ValueError, "explicit"):
+            with self.assertRaises(FileNotFoundError):
                 load_sandbox_config()
             with self.assertRaisesRegex(ValueError, "missing sandbox backend"):
                 load_sandbox_config(alternate, backend="sbx")

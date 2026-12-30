@@ -7,10 +7,7 @@ from typing import Any
 
 from .config_loader import load_config, project_config_path
 
-if __package__ == "config_loader":
-    from sandbox.resources import Backend, SandboxConfig, SandboxLimits, SandboxNetwork
-else:
-    from ..sandbox.resources import Backend, SandboxConfig, SandboxLimits, SandboxNetwork
+from sandbox.resources import Backend, SandboxConfig, SandboxLimits, SandboxNetwork
 
 
 def _mapping(value: Any, name: str) -> dict[str, Any]:
@@ -29,8 +26,6 @@ def load_sandbox_config(
     Bind the returned settings to a staged directory with config.build_spec().
     """
     source = project_config_path("sandbox.yaml") if path is None else Path(path).expanduser()
-    if source is None:
-        raise ValueError("A standalone WiScientist checkout requires an explicit sandbox.yaml path")
     data = load_config(source)
     try:
         unknown = data.keys() - {"sbx", "docker"}
