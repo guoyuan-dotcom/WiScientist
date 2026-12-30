@@ -22,8 +22,10 @@ import os
 import shlex
 import shutil
 import subprocess
+import sys
+import tempfile
 import time
-from dataclasses import dataclass, field, asdict
+from dataclasses import dataclass, field, asdict, replace
 from pathlib import Path
 from typing import Optional
 
@@ -58,8 +60,15 @@ class ExecutorSpec:
     extra_args: list = field(default_factory=list)
 
     def __post_init__(self):
+        if self.sandboxed and not self.model:
+            from config_loader import load_codex_config
+            self.model = load_codex_config().model or ""
         if not self.model:
             self.model = DEFAULT_MODEL.get(self.name, "")
+
+    @property
+    def sandboxed(self) -> bool:
+        return sys.platform == "linux" and self.name == "codex"
 
     def with_(self, **kw) -> "ExecutorSpec":
         return ExecutorSpec(**{**self.__dict__, **kw})
@@ -89,8 +98,37 @@ def _now() -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
 
+def _agent_config(spec: ExecutorSpec):
+    """Keep Discovery's stage permissions, timeouts and explicit CLI overrides."""
+    from config_loader import load_codex_config
+    config = load_codex_config()
+    command = list(config.command)
+    if spec.codex_bin:
+        command[0] = spec.codex_bin
+    if spec.sandbox not in ("read-only", "workspace-write"):
+        raise ValueError(f"Unknown Discovery sandbox mode: {spec.sandbox}")
+    if "-s" not in command:
+        raise ValueError("Discovery requires -s in the Codex command template")
+    command[command.index("-s") + 1] = spec.sandbox
+    if not spec.search:
+        command = [arg for arg in command if arg not in ("{search_flag}", "--search")]
+    command[-1:-1] = spec.extra_args
+    return replace(config, command=command, model=spec.model, reasoning_effort=spec.reasoning_effort,
+                   network=config.network and spec.network, timeout_seconds=spec.timeout_s)
+
+
+def prompt_workdir(spec: ExecutorSpec, workdir: Path) -> str:
+    if spec.sandboxed:
+        from config_loader import load_sandbox_config
+        return str(load_sandbox_config().guest_workspace)
+    return str(workdir)
+
+
 def build_argv(spec: ExecutorSpec, prompt: str, workdir: Path) -> tuple[list, Optional[str]]:
     """Return (argv, stdin_text). Codex takes the prompt on stdin; Claude as an argument."""
+    if spec.sandboxed:
+        from config_loader import load_sandbox_config
+        return _agent_config(spec).build_command(load_sandbox_config().guest_workspace), prompt
     if spec.name == "codex":
         argv = [
             find_codex(spec.codex_bin),
@@ -209,6 +247,31 @@ def _child_env(spec: ExecutorSpec) -> dict:
     return env
 
 
+def _run_sbx(prompt: str, workdir: Path, spec: ExecutorSpec, stage: str):
+    from config_loader import load_sandbox_config
+    from runtime.codex_runner import CodexRunError, run_codex
+    from runtime.workspace import StagedWorkspace
+    from sandbox import SbxSession
+
+    config = _agent_config(spec)
+    with tempfile.TemporaryDirectory(prefix="wi-discovery-") as td:
+        root = Path(td).resolve()
+        workspace = StagedWorkspace(workdir.resolve(), root)
+        sandbox = load_sandbox_config().build_spec(workspace_id=stage or "discovery", primary_workspace=root)
+        error = None
+        with SbxSession(sandbox) as session:
+            try:
+                result = run_codex(prompt, cwd=root, config=config, session=session, on_output=lambda *_: None)
+            except CodexRunError as exc:
+                if exc.result is None:
+                    raise
+                result, error = exc.result, exc
+        # Scoring and retitling return text only. Discard all file writes.
+        if spec.sandbox == "workspace-write" and error is None:
+            workspace.publish(sandbox)
+        return result, error
+
+
 def run(prompt: str, workdir: Path, spec: ExecutorSpec, stage: str = "") -> Receipt:
     workdir = Path(workdir)
     workdir.mkdir(parents=True, exist_ok=True)
@@ -216,7 +279,8 @@ def run(prompt: str, workdir: Path, spec: ExecutorSpec, stage: str = "") -> Rece
     rdir.mkdir(exist_ok=True)
     tag = f"{stage or 'call'}_{time.strftime('%Y%m%dT%H%M%S')}"
     out_path, err_path = rdir / f"{tag}.stdout", rdir / f"{tag}.stderr"
-    argv, stdin_text = build_argv(spec, prompt, workdir)
+    if not spec.sandboxed:
+        argv, stdin_text = build_argv(spec, prompt, workdir)
     started, t0 = _now(), time.time()
     usage, session = {}, ""
 
@@ -225,6 +289,19 @@ def run(prompt: str, workdir: Path, spec: ExecutorSpec, stage: str = "") -> Rece
         out_path.write_text(text, encoding="utf-8")
         err_path.write_text("", encoding="utf-8")
         rc, cost, result = 0, 0.0, text
+    elif spec.sandboxed:
+        call, error = _run_sbx(prompt, workdir, spec, stage)
+        argv, rc, result = call.argv, call.returncode, call.result_text
+        stderr = call.stderr
+        if error:
+            rc = rc or 1
+            stderr += f"\n{error.kind}: {error}\n"
+            result = ""
+        session = call.thread_id or ""
+        usage = {k: v for k, v in call.usage.items() if isinstance(v, (float, int))}
+        cost = usage.get("cost_usd", _codex_cost(usage))
+        out_path.write_text(call.stdout, encoding="utf-8")
+        err_path.write_text(stderr, encoding="utf-8")
     else:
         try:
             proc = subprocess.run(argv, input=stdin_text, capture_output=True, text=True,

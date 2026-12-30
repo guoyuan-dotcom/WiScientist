@@ -29,8 +29,9 @@ The repository also contains the programs with which the paper assesses the stud
 | `tools/ieee_figure.py`, `vendor/ieee_figure.py` | Figure style that the controller copies into a study, the former for optimization-based system design and the latter for performance analysis |
 | `forms/ieee_conf.json` | Scoring form of the optional command `wiscientist.py evaluate` |
 | `config.toml` | Settings of the controller and of the executor |
-| `requirements-executor.txt`, `requirements-review.txt` | Python packages |
-| `runs/`, `library/` | Working directories, empty in the repository |
+| `pyproject.toml`, `uv.lock`, `.python-version` | Controller dependencies, locked versions and Python version |
+| `requirements-executor.txt` | Separate host executor dependencies for macOS |
+| `runs/`, `library/` | Standalone and legacy working directories |
 
 ## Terminology
 
@@ -53,22 +54,24 @@ Identifiers inside the program files and the labels of the evaluation data use t
 
 ## System requirements
 
-- macOS. The controller confines the executor and repeats registered computations inside the system sandbox (`sandbox-exec`), and a study cannot pass the verification on a host without this sandbox. The code was tested on macOS 26 (Apple silicon).
-- Python 3.11, Git, a TeX distribution with `latexmk` and `pdflatex`, and the Poppler utilities (`pdfinfo`, `pdfunite`).
-- An LLM agent with a command-line interface that serves as the executor. `config.toml` defines Codex CLI, which is the default, and Claude Code. The agent must be installed and signed in.
+- uv, Python 3.11, Git and the Poppler utilities (`pdfinfo`, `pdfunite`).
+- Linux with Auto-Paper2ALE uses sbx for Codex and TeX, and Docker for offline evidence replay. See the [parent installation guide](../../README.md) for the two local images. Model calls require sbx authentication.
+- The upstream macOS workflow uses `sandbox-exec`, a local authenticated executor CLI and a TeX distribution with `latexmk` and `pdflatex`.
 
 ## Installation
 
-The following commands are run in the root directory of the repository.
+Run the following commands from the WiScientist directory. The controller, Discovery, review tools and Pandoc share the project environment in `.venv`. Use `uv run` without activating it.
 
 ```bash
-# Environment of the controller. The directory name .mac-venv is fixed in the code.
-python3 -m venv .mac-venv
-.mac-venv/bin/pip install -r requirements-review.txt -r discovery/requirements-pdf.txt pypdf
+uv sync --locked
+uv run python wiscientist.py --help
+```
 
-# Environment in which the executor runs its computations. It must lie outside the repository.
-python3.11 -m venv ~/wiscientist-executor
-~/wiscientist-executor/bin/pip install -r requirements-executor.txt
+For the Linux Codex workflow, the scientific Python environment is part of the images. The following separate host executor setup applies to macOS.
+
+```bash
+uv venv --python 3.11 ~/wiscientist-executor
+uv pip install --python ~/wiscientist-executor/bin/python -r requirements-executor.txt
 ```
 
 Then complete the following steps.
@@ -80,30 +83,41 @@ Then complete the following steps.
 ## Verification of the installation
 
 ```bash
-.mac-venv/bin/python wiscientist.py survey smoke --executor stub
+uv run python wiscientist.py survey smoke --executor stub
 ```
 
 The command runs the program of problem discovery with a built-in stub in place of the executor, calls no LLM, and ends with the line `SMOKE PASS`. Without `--executor stub`, the same command sends one short request to the executor and thereby tests the connection to it.
 
 ## Usage
 
+### Experiment paths
+
+Under Auto-Paper2ALE, WiScientist writes to `../Auto-Paper2ALE-workspaces/experiments/wiscientist/` relative to the main repository. Set `AUTO_PAPER2ALE_WORKSPACE` before starting the controller to change the workspace root. Relative values resolve from the main repository. A standalone checkout with no override keeps its original layout.
+
+From the WiScientist directory, these commands set the shell variables used below.
+
+```bash
+WI_RUNS=$(uv run python -c 'from wiscientist import RUNS_DIR; print(RUNS_DIR)')
+WI_DISCOVERY=$(uv run python -c 'from config_loader import discovery_root; print(discovery_root())')
+```
+
 ### Problem discovery
 
 ```bash
-.mac-venv/bin/python wiscientist.py survey run --topic T1 \
+uv run python wiscientist.py survey run --topic T1 \
     --keyword "low-altitude UAV sensing and communication" --n-cards 10
 ```
 
-The run reads contextual documents and technical papers on the keyword, selects practical scenarios, proposes candidate problems, and writes and scores one problem statement for each candidate problem. Every problem statement is stored under `discovery/library_v3/skeletons/<id>/` as `skeleton.md`, `skeleton.json`, and `skeleton.pdf`, and `discovery/library_v3/portfolio.md` lists all of them with their scores. `discovery/README.md` describes the stages and their options.
+The run reads contextual documents and technical papers on the keyword, selects practical scenarios, proposes candidate problems, and writes and scores one problem statement for each candidate problem. Each statement is stored under `$WI_DISCOVERY/library_v3/skeletons/<id>/` as `skeleton.md`, `skeleton.json`, and `skeleton.pdf`. The file `$WI_DISCOVERY/library_v3/portfolio.md` lists all of them with their scores. `discovery/README.md` describes the stages and their options.
 
 ### Study
 
 ```bash
-.mac-venv/bin/python wiscientist.py paper \
-    --skeleton discovery/library_v3/skeletons/<id>/skeleton.pdf
+uv run python wiscientist.py paper \
+    --skeleton "$WI_DISCOVERY/library_v3/skeletons/<id>/skeleton.pdf"
 ```
 
-The controller creates a directory under `runs/`, which is a Git repository of its own, and conducts the study in the following steps.
+The controller prints the absolute path of the new Git repository under `$WI_RUNS` and conducts the study in the following steps.
 
 1. The executor formulates the problem, writes the simulation code under `sim/`, and writes the evaluation protocol `sim/protocol.json`. The controller registers the protocol in a commit before any evaluation result exists.
 2. The executor carries out the evaluation and records `results.json`, `results.tex`, `ANALYSIS.md`, `STATUS.md`, and the figures.
@@ -113,26 +127,26 @@ The controller creates a directory under `runs/`, which is a Git repository of i
 
 The type of study is taken from `skeleton.json` next to the problem statement. It can also be set with `--paper-type design` or `--paper-type analysis`, the latter together with `--analysis-kind`. The option `--sionna on|off|auto` determines whether the study is evaluated by ray tracing, and `--executor codex|claude` selects the executor.
 
-An interrupted study is resumed with
+To resume, replace `<directory>` with the run ID printed at startup. Absolute run paths and legacy `runs/<directory>` paths also work.
 
 ```bash
-.mac-venv/bin/python wiscientist.py loop --run runs/<directory>
+uv run python wiscientist.py loop --run "<directory>"
 ```
 
-and a new manuscript is written from the verified results of a completed study with
+To write a new manuscript from the verified results of a completed study, run
 
 ```bash
-.mac-venv/bin/python wiscientist.py phase-b --source runs/<directory>
+uv run python wiscientist.py phase-b --source "$WI_RUNS/<directory>"
 ```
 
 ### Fault injection
 
 ```bash
-.mac-venv/bin/python tools/inject_faults.py make --run runs/<directory> --out runs_injected \
+uv run python tools/inject_faults.py make --run "$WI_RUNS/<directory>" --out runs_injected \
     --python ~/wiscientist-executor/bin/python
-.mac-venv/bin/python tools/inject_faults.py detect --copies runs_injected/<directory>__* \
+uv run python tools/inject_faults.py detect --copies runs_injected/<directory>__* \
     --python ~/wiscientist-executor/bin/python --out injection_mechanical.json
-.mac-venv/bin/python tools/inject_faults.py tally --mechanical injection_mechanical.json \
+uv run python tools/inject_faults.py tally --mechanical injection_mechanical.json \
     --out injection_results.json
 ```
 
@@ -148,7 +162,7 @@ The research contract and the controller also provide a check by a colleague bet
 
 ## Configuration
 
-`config.toml` contains the settings of the controller. The entries `[executors.codex]` and `[executors.claude]` give the commands with which the executor is launched, and the command of Codex CLI names the model and the reasoning effort. `timeout_seconds` limits one invocation. In the verification, `evidence_spotcheck_units` is the number of simulation runs that the controller repeats, `evidence_unit_timeout_s` limits one of them, and `evidence_total_budget_s` limits all of them together.
+`config.toml` contains the controller settings and the commands for local executors. The Linux Codex workflow reads [codex.yaml](../../configs/wiscientist/codex.yaml) and [sandbox.yaml](../../configs/wiscientist/sandbox.yaml) from Auto-Paper2ALE. `timeout_seconds` limits one invocation. In the verification, `evidence_spotcheck_units` is the number of simulation runs that the controller repeats, `evidence_unit_timeout_s` limits one of them, and `evidence_total_budget_s` limits all of them together.
 
 ## Data availability
 

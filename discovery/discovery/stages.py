@@ -91,7 +91,7 @@ def context_pass(lib: Library, run_dir: Path, keyword: str, topic_id: str,
                  spec: executors.ExecutorSpec, n_sources: int = 8) -> dict:
     wd = run_dir / "context"
     wd.mkdir(parents=True, exist_ok=True)
-    prompt = _fill(_tpl("context_pass"), keyword=keyword, topic_id=topic_id, workdir=wd,
+    prompt = _fill(_tpl("context_pass"), keyword=keyword, topic_id=topic_id, workdir=executors.prompt_workdir(spec, wd),
                    n_sources=n_sources, executor_tag=_tag(spec), library_digest=lib.digest(keyword, topic_id))
     rspec = spec.with_(network=True, search=True, sandbox="workspace-write", timeout_s=max(spec.timeout_s, 5400))
     rc = executors.run(prompt, wd, rspec, stage="context_pass")
@@ -109,7 +109,7 @@ def technical_pass(lib: Library, run_dir: Path, keyword: str, topic_id: str,
     wd = run_dir / "technical"
     wd.mkdir(parents=True, exist_ok=True)
     scenes = sorted({s for r in lib.for_topic("sources", topic_id) for s in r.get("scenes", [])})
-    prompt = _fill(_tpl("technical_pass"), keyword=keyword, topic_id=topic_id, workdir=wd,
+    prompt = _fill(_tpl("technical_pass"), keyword=keyword, topic_id=topic_id, workdir=executors.prompt_workdir(spec, wd),
                    n_papers=n_papers, scene_list=", ".join(scenes) or "(none yet)", executor_tag=_tag(spec),
                    library_digest=lib.digest(keyword, topic_id))
     rspec = spec.with_(network=True, search=True, sandbox="workspace-write", timeout_s=max(spec.timeout_s, 5400))
@@ -157,7 +157,7 @@ def scene_select(lib: Library, run_dir: Path, keyword: str, topic_id: str, spec:
     wd = run_dir / "scenes"
     wd.mkdir(parents=True, exist_ok=True)
     _dump_topic_inputs(lib, topic_id, wd)
-    prompt = _fill(_tpl("scene_select", paper_type), keyword=keyword, topic_id=topic_id, workdir=wd,
+    prompt = _fill(_tpl("scene_select", paper_type), keyword=keyword, topic_id=topic_id, workdir=executors.prompt_workdir(spec, wd),
                    n_cards=n_cards, max_per_scene=max_per_scene, sionna_min=sionna_min, min_notes=min_notes,
                    prior_problems=lib.prior_problems(topic_id, include_same_topic=paper_type == "analysis"))
     rspec = spec.with_(network=True, search=True, sandbox="workspace-write")   # may read more before writing cards
@@ -209,7 +209,7 @@ def write_skeleton(lib: Library, run_dir: Path, topic_id: str, card: dict, spec:
     skeleton_id = skeleton_id or ("sk:" + card["id"].split(":", 1)[1])
     wd = run_dir / "skeletons" / skeleton_id.replace(":", "_")
     wd.mkdir(parents=True, exist_ok=True)
-    prompt = _fill(_tpl("skeleton_write", paper_type), card_id=card["id"], topic_id=topic_id, workdir=wd,
+    prompt = _fill(_tpl("skeleton_write", paper_type), card_id=card["id"], topic_id=topic_id, workdir=executors.prompt_workdir(spec, wd),
                    skeleton_id=skeleton_id, card_json=json.dumps(_prompt_card(card, paper_type), ensure_ascii=False, indent=1),
                    notes_block=_notes_block(lib, topic_id, card), sources_block=_sources_block(lib, topic_id),
                    exemplar_text=_exemplar_text(paper_type), retarget_context=retarget_context)

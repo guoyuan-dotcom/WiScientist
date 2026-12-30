@@ -10,6 +10,7 @@ import json
 import math
 import os
 import re
+import shlex
 import signal
 import shutil
 import stat
@@ -20,9 +21,16 @@ import threading
 import time
 import tokenize
 import unicodedata
+from contextlib import nullcontext
+from dataclasses import replace
 from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
+
+if __package__:
+    from .config_loader import experiment_root
+else:
+    from config_loader import experiment_root
 
 try:
     import tomllib  # type: ignore[import-not-found]
@@ -36,7 +44,7 @@ GIT_HOOKS_CONFIG = f"core.hooksPath={os.devnull}"
 CONTRACTS_DIR = ROOT / "contracts"
 SURVEY_DIR = ROOT / "survey"
 LIBRARY_DIR = ROOT / "library"
-RUNS_DIR = ROOT / "runs"
+RUNS_DIR = experiment_root() or ROOT / "runs"
 TOOLS_DIR = ROOT / "tools"
 PAPER_EXEMPLARS_DIR = CONTRACTS_DIR / "exemplars"
 PRIVATE_RUN_ROOTS = frozenset({".env", "exemplars", ".executor"})
@@ -445,7 +453,7 @@ def unique_run_dir(prefix: str, slug: str) -> Path:
     suffix = 2
     for _ in range(20):
         # Skip existing historical names; only mkdir claims a new name.
-        while candidate.exists():
+        while os.path.lexists(candidate) or os.path.lexists(ROOT / "runs" / candidate.name):
             candidate = RUNS_DIR / f"{base}_{suffix}"
             suffix += 1
         try:
@@ -454,7 +462,7 @@ def unique_run_dir(prefix: str, slug: str) -> Path:
             candidate = RUNS_DIR / f"{base}_{suffix}"
             suffix += 1
             continue
-        print(f"Provisioning directory: {candidate.name}")
+        print(f"Provisioning directory: {candidate}", flush=True)
         return candidate.resolve()
     raise WaraError("Could not reserve a run directory after 20 atomic mkdir attempts")
 
@@ -1932,9 +1940,17 @@ rendered = (
         script_path = run_dir / "sim" / "generate.py"
         if not script_path.exists():
             script_path.write_text(generator, encoding="utf-8")
-        completed = run_process([sys.executable, str(script_path)], cwd=run_dir)
-        if completed.returncode != 0:
-            raise WaraError(f"Smoke result generator failed: {completed.stderr}")
+        if sys.platform == "linux":
+            from tools.evidence import EvidenceError
+            from tools.smoke_evidence import render_linux
+            try:
+                render_linux(run_dir, plot=message == PHASE_A_MESSAGE)
+            except EvidenceError as exc:
+                raise WaraError(f"Smoke result generator failed: {exc}") from exc
+        else:
+            completed = run_process([sys.executable, str(script_path)], cwd=run_dir)
+            if completed.returncode != 0:
+                raise WaraError(f"Smoke result generator failed: {completed.stderr}")
         (run_dir / "STATUS.md").write_text(
             "# STATUS\n\nOffline smoke artifacts generated.\n",
             encoding="utf-8",
@@ -1947,10 +1963,14 @@ rendered = (
                 "# Analysis\nOffline pipeline validation.\n", encoding="utf-8"
             )
             (run_dir / "figures").mkdir(exist_ok=True)
-            (run_dir / "figures/stub.png").write_bytes(base64.b64decode(
-                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jA1sAAAAASUVORK5CYII="))
+            if sys.platform == "linux":
+                figure = "figures/stub.pdf"
+            else:
+                figure = "figures/stub.png"
+                (run_dir / figure).write_bytes(base64.b64decode(
+                    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jA1sAAAAASUVORK5CYII="))
             (run_dir / "phase_a_figures.json").write_text(
-                '["figures/stub.png"]\n', encoding="utf-8"
+                json.dumps([figure]) + "\n", encoding="utf-8"
             )
             (run_dir / "PHASE_A_DONE").write_text(
                 "PHASE_A_DONE\n", encoding="utf-8"
@@ -2004,6 +2024,9 @@ def executor_identity(executor: str | None, command: list[str]) -> dict[str, Any
 def configured_executor_identity(executor: str | None) -> dict[str, Any]:
     if executor in {None, "stub"}:
         return executor_identity(executor, [])
+    if executor == "codex" and sys.platform == "linux":
+        from config_loader import load_codex_config, load_sandbox_config
+        return executor_identity(executor, load_codex_config().build_command(load_sandbox_config().guest_workspace))
     config = load_config()
     return executor_identity(executor, config["executors"][executor]["command"])
 
@@ -2012,6 +2035,11 @@ def configured_executor_phase_efforts(executor: str | None) -> dict[str, str]:
     """Freeze explicit phase settings only for newly provisioned paper runs."""
     if executor != "codex":
         return {}
+    if sys.platform == "linux":
+        from config_loader import load_codex_config
+        effort = load_codex_config().reasoning_effort
+        if effort is not None:
+            return {"phase_a": effort, "phase_b": effort}
     adapter = load_config()["executors"][executor]
     efforts = {}
     for phase in ("phase_a", "phase_b"):
@@ -2091,6 +2119,8 @@ def executor_failure(completed: subprocess.CompletedProcess[str]) -> tuple[str, 
 
 def executor_failure_hint(executor: str, category: str) -> str:
     if category == "authentication":
+        if executor == "codex" and sys.platform == "linux":
+            return "Check sbx authentication for OpenAI and the model service network policy."
         return (
             "Run `codex login status` and then `codex login` if needed."
             if executor == "codex"
@@ -2103,7 +2133,7 @@ def executor_failure_hint(executor: str, category: str) -> str:
         "network": "Check executor network connectivity before resuming.",
         "sandbox": "Sandbox initialization failed; inspect the sandbox error before resuming. No sandbox bypass was attempted.",
         "unknown": "Inspect the executor error in launch.log before resuming; authentication failure has not been established.",
-    }[category]
+    }.get(category, "Inspect the executor error in launch.log before resuming.")
 
 
 def verify_executor_return(run_dir: Path, guard: dict[str, Any]) -> bool:
@@ -2174,6 +2204,10 @@ def run_executor(run_dir: Path, message: str, network: bool) -> dict[str, Any]:
         return execution
     event = reject_protocol_edit(run_dir, execution)
     reminder = PROTOCOL_EDIT_MESSAGE.replace("<path>", str(run_dir / event["diff_path"]))
+    if sys.platform == "linux" and load_ledger(run_dir)["settings"]["executor"] == "codex":
+        # The private review directory is never mounted. Supply just this diff.
+        reminder = PROTOCOL_EDIT_MESSAGE.replace("<path>", "the end of this message")
+        reminder += "\n\n" + (run_dir / event["diff_path"]).read_text(errors="replace")
     supplemental = _run_executor_invocation(run_dir, reminder, network)
     if supplemental.pop("protocol_edit_detected", False):
         reject_protocol_edit(run_dir, supplemental)  # durable second violation; always stops
@@ -2191,6 +2225,11 @@ def run_executor(run_dir: Path, message: str, network: bool) -> dict[str, Any]:
 
 
 def evidence_python(run_dir: Path, ledger: dict[str, Any]) -> str:
+    if sys.platform == "linux" and ledger["settings"].get("executor") in ("stub", "codex"):
+        from runtime.linux import PYTHON, runtime_record
+        if ledger.get("executor_runtime") is not None and ledger["executor_runtime"] != runtime_record():
+            raise WaraError("Sandbox runtime differs from provision-time record")
+        return PYTHON
     if ledger["settings"].get("executor") == "stub":
         return sys.executable
     from tools.executor_runtime import runtime_record, RuntimePreflightError
@@ -2217,20 +2256,23 @@ class ProtocolRegistrationBroker:
 
     MAX_REJECTIONS = 5
 
-    def __init__(self, run_dir: Path, guard: dict[str, Any]):
+    def __init__(self, run_dir: Path, guard: dict[str, Any], workspace=None):
         self.run_dir, self.guard = run_dir, guard
+        self.workspace = workspace
         self.stop = threading.Event()
         self.thread: threading.Thread | None = None
         self.record: dict[str, Any] | None = None
         self.error: Exception | None = None
         self.rejections = 0
 
-    def register(self) -> None:
+    def register(self, staged_request: bytes | None = None) -> None:
         from tools import evidence
         run_dir = self.run_dir
         request = run_dir / "scratch/registration_request.json"
         receipt = run_dir / "scratch/registration_receipt.json"
         try:
+            if self.workspace is not None:
+                self.workspace.stage_registration(staged_request, first=not load_ledger(run_dir).get("registrations"))
             require_contained_path(run_dir, request)
             require_contained_path(run_dir, receipt.parent, directory=True)
             if receipt.exists() or receipt.is_symlink():
@@ -2260,6 +2302,8 @@ class ProtocolRegistrationBroker:
                     git(run_dir, "log", "--format=%H", "--", "results.json")):
                 raise WaraError("Registration request arrived after results; no commit made")
             if records:
+                if self.workspace is not None:
+                    self.workspace.stage_previous_results()
                 prior = evidence.read_json(run_dir, "results.json")
                 if prior.get("registration_commit") != records[-1]["commit_hash"]:
                     raise WaraError("Redesign must preserve the preceding results.json until registration")
@@ -2269,6 +2313,8 @@ class ProtocolRegistrationBroker:
                                            evidence.settings(ledger.get("settings", {})),
                                            ledger["settings"].get("paper_type", "design"))
             # Recheck after the sandbox call, before making any commit.
+            if self.workspace is not None:
+                self.workspace.verify_registration(preflight["sim_sha256"], first=not records)
             verify_executor_guard(run_dir, guarded)
             if evidence.sim_hashes(run_dir) != preflight["sim_sha256"]:
                 raise WaraError("sim/ changed after registration preflight")
@@ -2327,14 +2373,25 @@ class ProtocolRegistrationBroker:
             handled = None
             while not self.stop.wait(0.2):
                 request = self.run_dir / "scratch/registration_request.json"
-                if not request.exists():
-                    continue
                 try:
-                    require_contained_path(self.run_dir, request)
-                    digest = file_hash(request)
+                    staged = None
+                    if self.workspace is not None:
+                        staged = self.workspace.request()
+                        if staged is None:
+                            continue
+                        digest = hashlib.sha256(staged).hexdigest()
+                    else:
+                        if not request.exists():
+                            continue
+                        require_contained_path(self.run_dir, request)
+                        digest = file_hash(request)
                     if digest == handled:
                         continue
-                    self.register()
+                    try:
+                        self.register(staged)
+                    finally:
+                        if self.workspace is not None and (self.run_dir / "scratch/registration_receipt.json").is_file():
+                            self.workspace.receipt()
                     handled = digest
                 except RegistrationRejected as exc:
                     handled = digest          # a corrected request carries a new digest
@@ -2372,6 +2429,48 @@ class ProtocolRegistrationBroker:
             raise WaraError(f"Protocol registration failed: {self.error}") from self.error
 
 
+def _invoke_sbx(run_dir, message, ledger, guard, runner_config, sandbox_config, runtime):
+    """Keep the VM outside the run's Git repository and the controller's HOME."""
+    from runtime.codex_runner import CodexRunError, run_codex
+    from runtime.linux import check_runtime
+    from runtime.workspace import PaperWorkspace
+    from sandbox import SandboxError, SbxSession
+
+    message += (
+        f"\n\nUse the fixed Python environment at {runtime['interpreter']}. "
+        "Do not install or upgrade packages or create another environment. "
+        "Record missing dependencies in STATUS.md. Use only the run-local contracts."
+    )
+    with tempfile.TemporaryDirectory(prefix="wi-paper-") as td:
+        stage = Path(td).resolve()
+        workspace = PaperWorkspace(run_dir, stage, guard)
+        spec = sandbox_config.build_spec(workspace_id=ledger["run_id"], primary_workspace=stage)
+        broker = (ProtocolRegistrationBroker(run_dir, guard, workspace)
+                  if ledger.get("initial_stage") == "phase_a_pending" else None)
+        failure = None
+        try:
+            with SbxSession(spec) as session:
+                check_runtime(session, runtime)
+                with broker or nullcontext():
+                    try:
+                        result = run_codex(
+                            message, cwd=stage, config=runner_config, session=session,
+                            env={"WARA_EXECUTOR_VENV": "/opt/wiscientist/venv"},
+                            log_path=launch_log_path(run_dir),
+                            cancelled=(lambda: broker.error is not None) if broker else None,
+                        )
+                    except CodexRunError as exc:
+                        if exc.result is None:
+                            raise
+                        result, failure = exc.result, exc
+        except (SandboxError, CodexRunError) as exc:
+            raise WaraError(f"Codex sandbox {exc.kind}: {exc}") from exc
+        # Even partial results are useful on timeout. Never import outputs
+        # from an unconfirmed or still-running VM.
+        workspace.publish(spec)
+        return result, failure, broker.record if broker else None
+
+
 def _run_executor_invocation(run_dir: Path, message: str, network: bool) -> dict[str, Any]:
     """Run the configured headless executor; never fall back to interaction."""
 
@@ -2403,48 +2502,61 @@ def _run_executor_invocation(run_dir: Path, message: str, network: bool) -> dict
     backoff = config.get("defaults", {}).get("executor_capacity_backoff_s", list(EXECUTOR_CAPACITY_BACKOFF_SECONDS))
     if not isinstance(backoff, list) or any(type(s) not in {int, float} or not math.isfinite(s) or s < 0 for s in backoff):
         raise WaraError("executor_capacity_backoff_s must be an array of finite nonnegative seconds")
-    try:
-        adapter = config["executors"][executor]
-        template = adapter["command"]
-    except (KeyError, TypeError) as exc:
-        raise WaraError(f"Executor {executor!r} is not configured") from exc
-    if not isinstance(adapter, dict):
-        raise WaraError(f"Executor {executor!r} adapter must be a TOML table")
-    if not isinstance(template, list) or not all(isinstance(x, str) for x in template):
-        raise WaraError(f"Executor {executor!r} command must be a TOML string array")
-    timeout_seconds: int | None = None
-    if "timeout_seconds" in adapter:
-        configured_timeout = adapter["timeout_seconds"]
-        if (
-            isinstance(configured_timeout, bool)
-            or not isinstance(configured_timeout, int)
-            or configured_timeout <= 0
-        ):
-            raise WaraError(
-                f"Executor {executor!r} timeout_seconds must be a positive integer"
-            )
-        timeout_seconds = configured_timeout
+    sandboxed = sys.platform == "linux" and executor == "codex" and ledger["run_type"] == "paper"
+    if sandboxed:
+        from config_loader import load_codex_config, load_sandbox_config
+        from runtime.linux import runtime_record
+        sandbox_config = load_sandbox_config()
+        runner_config = load_codex_config()
+        runner_config = replace(runner_config, network=network and runner_config.network)
+        command = runner_config.build_command(sandbox_config.guest_workspace)
+        timeout_seconds = runner_config.timeout_seconds
+        runtime = runtime_record()
+        if ledger.get("executor_runtime") is not None and ledger["executor_runtime"] != runtime:
+            raise WaraError("Sandbox runtime differs from provision-time record")
+    else:
+        try:
+            adapter = config["executors"][executor]
+            template = adapter["command"]
+        except (KeyError, TypeError) as exc:
+            raise WaraError(f"Executor {executor!r} is not configured") from exc
+        if not isinstance(adapter, dict):
+            raise WaraError(f"Executor {executor!r} adapter must be a TOML table")
+        if not isinstance(template, list) or not all(isinstance(x, str) for x in template):
+            raise WaraError(f"Executor {executor!r} command must be a TOML string array")
+        timeout_seconds: int | None = None
+        if "timeout_seconds" in adapter:
+            configured_timeout = adapter["timeout_seconds"]
+            if (
+                isinstance(configured_timeout, bool)
+                or not isinstance(configured_timeout, int)
+                or configured_timeout <= 0
+            ):
+                raise WaraError(
+                    f"Executor {executor!r} timeout_seconds must be a positive integer"
+                )
+            timeout_seconds = configured_timeout
 
-    command = _format_executor_command(
-        template,
-        run_dir,
-        message,
-        network,
-        add_shared_library=False,
-    )
-    executable = shutil.which(command[0])
-    if executable is None:
-        if executor == "claude":
-            raise WaraError(
-                "Claude Code CLI is unavailable. Install the headless `claude` CLI "
-                "and authenticate it; the Claude Desktop application is not a CLI. "
-                "No interactive fallback was attempted."
-            )
-        raise WaraError(
-            "Codex CLI is unavailable. Install/configure the headless `codex` CLI "
-            "and authenticate with `codex login`. No interactive fallback was attempted."
+        command = _format_executor_command(
+            template,
+            run_dir,
+            message,
+            network,
+            add_shared_library=False,
         )
-    command[0] = executable
+        executable = shutil.which(command[0])
+        if executable is None:
+            if executor == "claude":
+                raise WaraError(
+                    "Claude Code CLI is unavailable. Install the headless `claude` CLI "
+                    "and authenticate it; the Claude Desktop application is not a CLI. "
+                    "No interactive fallback was attempted."
+                )
+            raise WaraError(
+                "Codex CLI is unavailable. Install/configure the headless `codex` CLI "
+                "and authenticate with `codex login`. No interactive fallback was attempted."
+            )
+        command[0] = executable
     identity = executor_identity(executor, command)
     for key, actual in identity.items():
         if ledger.get(key) is not None and ledger[key] != actual:
@@ -2452,7 +2564,9 @@ def _run_executor_invocation(run_dir: Path, message: str, network: bool) -> dict
     command = executor_phase_command(command, ledger)
     identity = executor_identity(executor, command)
     executor_env = None
-    if executor == "codex" and "exec" in command:
+    if sandboxed:
+        runner_config = replace(runner_config, reasoning_effort=identity["executor_reasoning_effort"])
+    elif executor == "codex" and "exec" in command:
         from tools.executor_runtime import RuntimePreflightError, isolated_codex, runtime_record
         try:
             runtime = runtime_record(ROOT, config)
@@ -2470,20 +2584,25 @@ def _run_executor_invocation(run_dir: Path, message: str, network: bool) -> dict
     for attempt in range(len(backoff) + 1):
         attempt_started = time.perf_counter()
         log_stage(run_dir, "executor", f"{executor} invocation started; attempt {attempt + 1}; {json.dumps(identity)}; argv={json.dumps(command)}")
-        def invoke() -> tuple[subprocess.CompletedProcess[str], bool]:
-            return _tee_subprocess(
-                command, cwd=run_dir,
-                input_text=message if adapter.get("stdin_message", False) else None,
-                timeout_seconds=timeout_seconds, log_path=launch_log_path(run_dir),
-                **({"env": executor_env} if executor_env is not None else {}),
-            )
-        registration = None
-        if ledger.get("initial_stage") == "phase_a_pending":
-            with ProtocolRegistrationBroker(run_dir, guard) as broker:
-                completed, timed_out = invoke()
-            registration = broker.record
+        runner_error = None
+        runner_usage = None
+        if sandboxed:
+            result, runner_error, registration = _invoke_sbx(
+                run_dir, message, ledger, guard, runner_config, sandbox_config, runtime)
+            runner_usage = result.usage
+            timed_out = runner_error is not None and runner_error.kind == "timeout"
+            completed = subprocess.CompletedProcess(
+                result.argv, result.returncode or (1 if runner_error else 0), result.stdout, result.stderr)
         else:
-            completed, timed_out = invoke()
+            broker = ProtocolRegistrationBroker(run_dir, guard) if ledger.get("initial_stage") == "phase_a_pending" else None
+            with broker or nullcontext():
+                completed, timed_out = _tee_subprocess(
+                    command, cwd=run_dir,
+                    input_text=message if adapter.get("stdin_message", False) else None,
+                    timeout_seconds=timeout_seconds, log_path=launch_log_path(run_dir),
+                    **({"env": executor_env} if executor_env is not None else {}),
+                )
+            registration = broker.record if broker else None
         # A capacity response never excuses control-plane changes.
         try:
             protocol_changed = verify_executor_return(run_dir, guard)
@@ -2491,14 +2610,17 @@ def _run_executor_invocation(run_dir: Path, message: str, network: bool) -> dict
             if not timed_out:
                 raise
             guard_failure = str(exc)
-        category, detail = executor_failure(completed) if completed.returncode else (None, "")
+        if runner_error:
+            category, detail = runner_error.kind, str(runner_error)
+        else:
+            category, detail = executor_failure(completed) if completed.returncode else (None, "")
         record = {
             "attempt": attempt + 1,
             "wall_time_seconds": round(time.perf_counter() - attempt_started, 3),
             "return_code": completed.returncode,
             "error_type": "timeout" if timed_out else category,
             "error": detail,
-            "usage": usage_from_jsonl(completed.stdout),
+            "usage": runner_usage if runner_usage is not None else usage_from_jsonl(completed.stdout),
             **identity,
         }
         attempts.append(record)
@@ -2520,16 +2642,13 @@ def _run_executor_invocation(run_dir: Path, message: str, network: bool) -> dict
         )
     wall = round(time.perf_counter() - started, 3)
     if timed_out and not protocol_changed:
-        try:
-            resume_dir = run_dir.resolve().relative_to(ROOT).as_posix()
-        except ValueError:
-            resume_dir = str(run_dir.resolve())
+        resume_dir = shlex.quote(str(run_dir.resolve()))
         detail = (
             f"Headless {executor} executor time cap of {timeout_seconds} seconds "
             "was hit; its entire process group was terminated. Partial executor "
             "outputs were deliberately left uncommitted for inspection. Commit "
             "the intended partial work inside the run or remove it, then run "
-            f"`python3 wiscientist.py loop --run {resume_dir}` to resume with a fresh "
+            f"`uv run python wiscientist.py loop --run {resume_dir}` to resume with a fresh "
             "executor invocation; resume refuses a dirty worktree."
         )
         if guard_failure is not None:
@@ -4042,14 +4161,20 @@ def perform_terminal_review(run_dir: Path, smoke_output: bool = False) -> None:
 
 
 def validate_run_path(raw_path: Path) -> Path:
-    run_dir = raw_path if raw_path.is_absolute() else ROOT / raw_path
-    run_dir = run_dir.resolve()
-    try:
-        relative = run_dir.relative_to(RUNS_DIR.resolve())
-    except ValueError as exc:
-        raise WaraError(f"Run must be inside {RUNS_DIR}: {run_dir}") from exc
-    if len(relative.parts) != 1 or not run_dir.is_dir():
-        raise WaraError(f"Run must be one existing direct child of {RUNS_DIR}")
+    legacy = ROOT / "runs"
+    path = raw_path.expanduser()
+    if not path.is_absolute() and len(path.parts) == 1:
+        path = RUNS_DIR / path
+        if not os.path.lexists(path):
+            path = legacy / path.name
+    else:
+        path = ROOT / path
+        # Older commands and logs use runs/<id>. Prefer an existing legacy run.
+        if path.parent == legacy and not os.path.lexists(path):
+            path = RUNS_DIR / path.name
+    run_dir = path.resolve()
+    if run_dir.parent not in {RUNS_DIR.resolve(), legacy.resolve()} or not run_dir.is_dir():
+        raise WaraError(f"Expected an existing run directly under {RUNS_DIR} or {legacy}: {run_dir}")
     if not (run_dir / ".git").is_dir():
         raise WaraError(f"Run is not a Git repository: {run_dir}")
     return run_dir
@@ -4126,7 +4251,7 @@ def verify_smoke(run_dir: Path, source_hashes: dict[str, str]) -> None:
         raise WaraError("Smoke ledger is missing required Git commit hashes")
 
     task = (run_dir / "TASK.md").read_text(encoding="utf-8-sig")
-    if "EXTRA_INSTRUCTIONS" in task or task.count("SIONNA_MODE=auto") != 1:
+    if "EXTRA_INSTRUCTIONS" in task or task.count("SIONNA_MODE=" + ledger["settings"]["sionna_mode"]) != 1:
         raise WaraError("Smoke TASK.md placeholder substitution is incorrect")
     for name, expected in source_hashes.items():
         if file_hash(CONTRACTS_DIR / name) != expected:
@@ -4213,6 +4338,8 @@ def paper_command(args: argparse.Namespace) -> None:
     if smoke:
         exemplars = sorted((SURVEY_DIR / "exemplars").glob("*.pdf"))
         if not exemplars:
+            exemplars = sorted((ROOT / "discovery/exemplar").glob("*.pdf"))
+        if not exemplars:
             raise WaraError("Smoke mode needs at least one bundled exemplar PDF")
         skeleton = exemplars[0]
         executor = "stub"
@@ -4239,10 +4366,18 @@ def paper_command(args: argparse.Namespace) -> None:
     executor_runtime = None
     if not smoke:
         from tools.executor_runtime import RuntimePreflightError, paper_preflight
-        try:
-            executor_runtime = paper_preflight(ROOT, load_config())
-        except RuntimePreflightError as exc:
-            raise WaraError(str(exc)) from exc
+        if sys.platform == "linux" and executor == "codex":
+            from runtime.linux import paper_preflight as sandbox_preflight
+            from sandbox import SandboxError
+            try:
+                executor_runtime = sandbox_preflight()
+            except SandboxError as exc:
+                raise WaraError(str(exc)) from exc
+        else:
+            try:
+                executor_runtime = paper_preflight(ROOT, load_config())
+            except RuntimePreflightError as exc:
+                raise WaraError(str(exc)) from exc
     startup_preflight: dict[str, Any] | None = None
     review_enabled = defaults.get("review_enabled", True) and not getattr(args, "no_review", False)
     if not smoke and not review_enabled:
@@ -4280,7 +4415,7 @@ def paper_command(args: argparse.Namespace) -> None:
         loop_run(run_dir, smoke_output=False)
     if smoke:
         verify_smoke(run_dir, source_hashes)
-        print(f"SMOKE PASS run={run_dir.relative_to(ROOT)}")
+        print(f"SMOKE PASS run={run_dir}")
     else:
         terminal = load_ledger(run_dir)["terminal"]
         print(
@@ -5462,7 +5597,7 @@ def build_parser() -> argparse.ArgumentParser:
     paper.set_defaults(handler=paper_command)
 
     loop = subparsers.add_parser("loop", help="resume an existing paper or survey run")
-    loop.add_argument("--run", required=True, type=Path, help="runs/<run_dir>")
+    loop.add_argument("--run", required=True, type=Path, help="run ID, absolute run directory or runs/<id>")
     loop.add_argument(
         "--max-review-usd",
         type=float,

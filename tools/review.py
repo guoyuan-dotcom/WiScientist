@@ -745,9 +745,7 @@ def _import_fitz() -> Any:
         import fitz
     except ImportError as exc:
         raise ReviewPackageError(
-            "Missing review dependency PyMuPDF. Install dependencies with "
-            f"`{sys.executable} -m pip install -r "
-            f"{PROJECT_ROOT / 'requirements-review.txt'}`."
+            f"Missing review dependency PyMuPDF. Run `uv sync --locked` in {PROJECT_ROOT}."
         ) from exc
     return fitz
 
@@ -1597,9 +1595,7 @@ def _load_review_settings() -> tuple[str, str]:
         from dotenv import dotenv_values
     except ImportError as exc:
         raise SystemExit(
-            "Missing review dependency python-dotenv. Install dependencies with "
-            f"`{sys.executable} -m pip install -r "
-            f"{PROJECT_ROOT / 'requirements-review.txt'}`."
+            f"Missing review dependency python-dotenv. Run `uv sync --locked` in {PROJECT_ROOT}."
         ) from exc
     values = dotenv_values(ENV_PATH)
     api_key = str(values.get("OPENAI_API_KEY") or "").strip()
@@ -1620,9 +1616,7 @@ def _openai_client(
         from openai import OpenAI
     except ImportError as exc:
         raise SystemExit(
-            "Missing review dependency openai. Install dependencies with "
-            f"`{sys.executable} -m pip install -r "
-            f"{PROJECT_ROOT / 'requirements-review.txt'}`."
+            f"Missing review dependency openai. Run `uv sync --locked` in {PROJECT_ROOT}."
         ) from exc
     return OpenAI(api_key=api_key, timeout=timeout_seconds)
 

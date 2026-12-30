@@ -1,7 +1,7 @@
 """Deterministic research-evidence checks. No model calls, no scientific edits.
 
 All submitted Python executes only in a clean temporary tree, inside one
-Seatbelt sandbox with no network and no access to the source run. Unsupported
+offline sandbox (Docker on Linux or Seatbelt on macOS) without the source run. Unsupported
 hosts fail closed. Comparison is recursive, with rel=1e-9 and abs=1e-12 for
 finite numbers; labels, keys, sequence lengths and booleans must match exactly.
 """
@@ -153,7 +153,10 @@ def sim_hashes(root):
 
 def export_tree(root, commit, destination):
     """Extract regular tracked files only. Never follow links or extract secrets."""
-    with tarfile.open(fileobj=io.BytesIO(git_bytes(root, "archive", "--format=tar", commit))) as archive:
+    # Linux replays use the same registered inputs as preflight. Never export
+    # ledger, review data, a prior results.json or an old aggregated.json.
+    paths = ("--", "sim/") if sys.platform == "linux" else ()
+    with tarfile.open(fileobj=io.BytesIO(git_bytes(root, "archive", "--format=tar", commit, *paths))) as archive:
         for item in archive:
             path = Path(destination) / item.name
             if (not path.resolve().is_relative_to(Path(destination).resolve()) or
@@ -628,7 +631,21 @@ def isolated_run(tree, python, args, timeout, *, retry_timeout=False, remaining_
 
 
 def _isolated_run_once(tree, python, args, timeout):
-    """One Seatbelt layer, deny-by-default reads/writes, no network, scrubbed env."""
+    """Run registered code on an isolated copy. Never fall back to host Python."""
+    if sys.platform == "linux":
+        from runtime.linux import replay
+        from sandbox import SandboxError
+        if timeout <= 0:
+            raise EvidenceTimeout("Evidence deadline expired before Docker launch")
+        try:
+            result = replay(Path(tree).resolve(), args, timeout)
+        except SandboxError as exc:
+            if exc.kind == "timeout":
+                raise EvidenceTimeout(f"Evidence exceeded {timeout:g} seconds") from exc
+            raise EvidenceError(f"Docker evidence {exc.kind}: {exc}") from exc
+        if result.returncode:
+            raise EvidenceError(f"evidence command exit {result.returncode}: {result.stderr[-1000:]}")
+        return result.stdout
     sandbox = shutil.which("sandbox-exec")
     if sys.platform != "darwin" or not sandbox:
         raise EvidenceError("isolated evidence execution requires macOS sandbox-exec")

@@ -5,7 +5,7 @@
 ## Stages
 
 ```bash
-python discover.py run --topic T1 --keyword "low-altitude UAV sensing and communication" --n-cards 10
+uv run python discover.py run --topic T1 --keyword "low-altitude UAV sensing and communication" --n-cards 10
 ```
 
 A run passes through six stages. Each stage calls the executor with one prompt from `prompts/` and stores validated records in the library.
@@ -37,6 +37,8 @@ The file `prompts/reading_agent_task.md` combines the two reading stages and the
 
 ## Library
 
+In Auto-Paper2ALE the paths below are relative to `$AUTO_PAPER2ALE_WORKSPACE/experiments/wiscientist/discovery/`. The default workspace is `../Auto-Paper2ALE-workspaces` relative to the main repository. A standalone checkout with no override uses this source directory. Use `--library` and `--runs` to override the corresponding paths on individual commands.
+
 The library is a set of append-only JSON Lines files under `library_v3/`, namely `sources`, `papers`, `notes`, `scenes`, `cards`, `skeletons`, `scores`, `runs`, and `links`. Every problem statement is stored under `library_v3/skeletons/<id>/` as `skeleton.md`, `skeleton.json`, and `skeleton.pdf`. The working files and the receipts of the executor are kept under `runs/`.
 
 ## Exemplars
@@ -45,4 +47,4 @@ The prompts for writing and scoring contain an exemplar problem statement. For o
 
 ## Other files
 
-`vendor_tex/` contains a class file that approximates the IEEE conference layout and a bibliography style. The directory is added to the search path of TeX when a problem statement is typeset. `requirements-pdf.txt` names the package that provides Pandoc for the typesetting.
+`vendor_tex/` contains a class file that approximates the IEEE conference layout and a bibliography style for local builds. The parent WiScientist uv project provides Pandoc through `pypandoc-binary`. On Linux, TeX runs in the offline sbx template.

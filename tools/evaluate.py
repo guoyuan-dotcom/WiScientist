@@ -20,6 +20,7 @@ import re
 import secrets
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 import zipfile
@@ -31,8 +32,15 @@ if __package__:
 else:
     import calibrate_review as calibration
     import review
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+if __package__ and "." in __package__:
+    from ..config_loader import discovery_root
+else:
+    from config_loader import discovery_root
 
 ROOT = Path(__file__).resolve().parents[1]
+LIBRARY = discovery_root() / "library_v3"
 MODEL, EFFORT, MAX_OUTPUT = "gpt-5.6", "max", 128000
 MODEL_RECORD_URL = "https://developers.openai.com/api/docs/models/gpt-5.6-sol"
 DIMENSIONS = ("novelty", "technical_correctness", "significance", "presentation")
@@ -438,7 +446,7 @@ def resolve_set(value):
     if path.is_file():
         return path.resolve()
     name = calibration._safe_name(str(value))
-    return ROOT/"discovery/library_v3/reference_sets"/(name if name.endswith(".json") else name+".json")
+    return LIBRARY / "reference_sets" / (name if name.endswith(".json") else name + ".json")
 
 def check_blind_files(destination, manifest):
     for paper in manifest["papers"]:
@@ -989,7 +997,7 @@ def prepare_ieee_conf(runs, set_path):
     if len(data["papers"]) != 6:
         raise ValueError("ieee_conf instrument check requires six references")
     _, _, form_hash = load_ieee_conf_form()
-    store = ROOT/"discovery/library_v3/reference_store"/data["id"]
+    store = LIBRARY / "reference_store" / data["id"]
     ref_dest = store/"evaluation/ieee_conf"
     groups = [(ref_dest, "references", data["papers"], None)]
     for run in runs:
@@ -1222,7 +1230,7 @@ def ieee_conf_command(args):
     with contextlib.ExitStack() as stack:
         # Global reference lock serializes shared $50 batches; run locks also
         # prevent overlapping legacy/new evaluation writes.
-        store = ROOT/"discovery/library_v3/reference_store"/approved_set(resolve_set(args.export_blind or args.reference_set))["id"]
+        store = LIBRARY / "reference_store" / approved_set(resolve_set(args.export_blind or args.reference_set))["id"]
         store.mkdir(parents=True, exist_ok=True)
         stack.enter_context(operator_lock(store))
         for run in sorted(runs):
