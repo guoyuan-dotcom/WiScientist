@@ -1,4 +1,4 @@
-"""Shared YAML configuration for WiScientist in Auto-Paper2ALE."""
+"""Shared YAML configuration for WiScientist on the host."""
 from __future__ import annotations
 
 import os
@@ -9,26 +9,17 @@ from typing import Any
 _PACKAGE_ROOT = Path(__file__).resolve().parents[1]
 
 
-def _project_root() -> Path | None:
-    if _PACKAGE_ROOT.parts[-2:] == ("modules", "wiscientist"):
-        return _PACKAGE_ROOT.parent.parent
-    return None
-
-
-def project_config_path(filename: str) -> Path | None:
-    """Resolve from the installed source, never from an executor's workspace."""
-    project = _project_root()
-    return project / "configs" / "wiscientist" / filename if project else None
+def project_config_path(filename: str) -> Path:
+    """Never read configuration from the executor's working directory."""
+    return _PACKAGE_ROOT / "configs" / filename
 
 
 def experiment_root() -> Path | None:
-    """Resolve AUTO_PAPER2ALE_WORKSPACE relative to the checkout, independent of cwd."""
-    project = _project_root()
-    override = os.environ.get("AUTO_PAPER2ALE_WORKSPACE")
-    if project is None and not override:
-        return None  # Preserve standalone WiScientist's original directory layout.
-    workspace = Path(override or "../Auto-Paper2ALE-workspaces").expanduser()
-    return ((project or _PACKAGE_ROOT) / workspace / "experiments" / "wiscientist").resolve()
+    """Resolve an optional data directory relative to the WiScientist checkout."""
+    override = os.environ.get("WISCIENTIST_WORKSPACE")
+    if not override:
+        return None
+    return (_PACKAGE_ROOT / Path(override).expanduser()).resolve()
 
 
 def discovery_root() -> Path:

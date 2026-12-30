@@ -9,10 +9,7 @@ import tempfile
 from pathlib import Path
 from uuid import uuid4
 
-if __package__ == "runtime":
-    from sandbox import SandboxSpec
-else:
-    from ..sandbox import SandboxSpec
+from sandbox import SandboxSpec
 
 
 _PRIVATE = {".git", ".executor", "receipts", "ledger.json", "launch.log", "evaluation", "review",

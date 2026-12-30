@@ -17,27 +17,26 @@ class ExperimentPathTests(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.base = Path(temp.name).resolve()
         self.project = self.base / "source"
-        self.module = self.project / "modules/wiscientist"
+        self.module = self.project
         self.enterContext(patch.object(config_loader, "_PACKAGE_ROOT", self.module))
-        self.enterContext(patch.dict(os.environ, AUTO_PAPER2ALE_WORKSPACE=""))
+        self.enterContext(patch.dict(os.environ, WISCIENTIST_WORKSPACE="../data"))
 
     def test_defaults_and_overrides(self):
         for override, workspace in (
-            ("", self.base / "Auto-Paper2ALE-workspaces"),
             ("../another workspace", self.base / "another workspace"),
             (str(self.base / "absolute"), self.base / "absolute"),
         ):
             with self.subTest(override=override):
-                os.environ["AUTO_PAPER2ALE_WORKSPACE"] = override
-                root = workspace / "experiments/wiscientist"
+                os.environ["WISCIENTIST_WORKSPACE"] = override
+                root = workspace
                 self.assertEqual(experiment_root(), root)
                 self.assertEqual(discovery_root(), root / "discovery")
                 self.assertFalse(root.exists())
 
     def test_standalone_defaults(self):
-        with patch.object(config_loader, "_PACKAGE_ROOT", self.base):
+        with patch.dict(os.environ, WISCIENTIST_WORKSPACE=""):
             self.assertIsNone(experiment_root())
-            self.assertEqual(discovery_root(), self.base / "discovery")
+            self.assertEqual(discovery_root(), self.module / "discovery")
 
     def test_resume_by_id_absolute_and_legacy_path(self):
         root = experiment_root()
@@ -69,7 +68,7 @@ class ExperimentPathTests(unittest.TestCase):
                 controller.validate_run_path(path)
 
     def test_discovery_from_another_working_directory(self):
-        os.environ["AUTO_PAPER2ALE_WORKSPACE"] = str(self.base / "workspace")
+        os.environ["WISCIENTIST_WORKSPACE"] = str(self.base / "workspace")
         data = discovery_root()
 
         def survey(*args):

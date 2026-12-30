@@ -33,7 +33,7 @@ class CodexRunConfig:
     def from_yaml(cls, path: str | Path | None = None, **overrides: Any) -> CodexRunConfig:
         """Read the project YAML or an explicit file. Overrides preserve False and None."""
         source = project_config_path("codex.yaml") if path is None else Path(path).expanduser()
-        values = {} if source is None else load_config(source)
+        values = load_config(source)
         settings = values | overrides
         try:
             unknown = settings.keys() - {field.name for field in fields(cls)}

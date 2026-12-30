@@ -34,10 +34,7 @@ else:
     import review
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-if __package__ and "." in __package__:
-    from ..config_loader import discovery_root
-else:
-    from config_loader import discovery_root
+from config_loader import discovery_root
 
 ROOT = Path(__file__).resolve().parents[1]
 LIBRARY = discovery_root() / "library_v3"

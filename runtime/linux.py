@@ -8,16 +8,12 @@ import shutil
 import tempfile
 from pathlib import Path
 
-if __package__ == "runtime":
-    from config_loader import load_sandbox_config
-    from sandbox import DockerRunner, SandboxError, SandboxNetwork, SbxSession
-else:
-    from ..config_loader import load_sandbox_config
-    from ..sandbox import DockerRunner, SandboxError, SandboxNetwork, SbxSession
+from config_loader import load_sandbox_config
+from sandbox import DockerRunner, SandboxError, SandboxNetwork, SbxSession
 
 
 PYTHON = "/opt/wiscientist/venv/bin/python"
-LOCK = Path(__file__).resolve().parents[3] / "requirements/wiscientist-sandbox.lock"
+LOCK = Path(__file__).resolve().parents[1] / "requirements/wiscientist-sandbox.lock"
 
 
 def runtime_record() -> dict:

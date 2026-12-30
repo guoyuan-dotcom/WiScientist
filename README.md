@@ -55,7 +55,7 @@ Identifiers inside the program files and the labels of the evaluation data use t
 ## System requirements
 
 - uv, Python 3.11, Git and the Poppler utilities (`pdfinfo`, `pdfunite`).
-- Linux with Auto-Paper2ALE uses sbx for Codex and TeX, and Docker for offline evidence replay. See the [parent installation guide](../../README.md) for the two local images. Model calls require sbx authentication.
+- Linux x86-64 uses Docker Engine with BuildKit for evidence replay and Docker Sandboxes (`sbx` with local template support) for Codex and TeX. Configure sbx authentication before model calls.
 - The upstream macOS workflow uses `sandbox-exec`, a local authenticated executor CLI and a TeX distribution with `latexmk` and `pdflatex`.
 
 ## Installation
@@ -67,18 +67,30 @@ uv sync --locked
 uv run python wiscientist.py --help
 ```
 
-For the Linux Codex workflow, the scientific Python environment is part of the images. The following separate host executor setup applies to macOS.
+For paper generation on either platform, download the three writing exemplars listed in [contracts/exemplars/README.md](contracts/exemplars/README.md) into that directory.
+
+### Linux Codex setup
+
+Run these commands from the checkout. The first build needs network access for the public Codex template, uv, system packages and Python wheels. No private solver image is needed.
+
+```bash
+bash scripts/build_images.sh
+uv run --locked python -c 'from runtime.linux import paper_preflight; print(paper_preflight()["images"])'
+uv run --locked python -m unittest tests.discovery_sandbox_smoke tests.paper_sandbox_smoke
+```
+
+The script builds `wiscientist-evidence:local` and `wiscientist-codex:local` and imports the latter into sbx. To customize the base, set `WI_CODEX_BASE` to a compatible Ubuntu Codex template with the agent user. Rebuild both images after changing [the guest lock](requirements/wiscientist-sandbox.lock). Preflight checks Python and the locked packages in both guests, then checks Codex and TeX. The two integration tests use scripted responses without a model call.
+
+Check the model in [configs/codex.yaml](configs/codex.yaml) before using your account. Literature search is enabled for network-enabled stages. The sbx policy and additional research hosts are in [configs/sandbox.yaml](configs/sandbox.yaml). Docker replay stays offline. Each guest defaults to 4 CPUs and 16 GiB and both can run concurrently.
+
+### macOS executor setup
 
 ```bash
 uv venv --python 3.11 ~/wiscientist-executor
 uv pip install --python ~/wiscientist-executor/bin/python -r requirements-executor.txt
 ```
 
-Then complete the following steps.
-
-1. Set `executor_python_venv` in `config.toml` to the absolute path of the second environment. The controller checks that its packages have exactly the versions of `requirements-executor.txt`.
-2. Download the three exemplar papers named in `contracts/exemplars/README.md` into that directory. The executor reads them as writing exemplars, and they are not redistributed here.
-3. For studies that are evaluated by ray tracing, install `sionna-rt` in the second environment. The run records of this work list sionna-rt 2.2.0 with mitsuba 3.9.1 and drjit 1.5.0.
+Set `executor_python_venv` in `config.toml` to the absolute path of the second environment. The controller checks that its packages have exactly the versions of `requirements-executor.txt`. For studies that are evaluated by ray tracing, install `sionna-rt` in the second environment. The run records of this work list sionna-rt 2.2.0 with mitsuba 3.9.1 and drjit 1.5.0.
 
 ## Verification of the installation
 
@@ -92,7 +104,7 @@ The command runs the program of problem discovery with a built-in stub in place 
 
 ### Experiment paths
 
-Under Auto-Paper2ALE, WiScientist writes to `../Auto-Paper2ALE-workspaces/experiments/wiscientist/` relative to the main repository. Set `AUTO_PAPER2ALE_WORKSPACE` before starting the controller to change the workspace root. Relative values resolve from the main repository. A standalone checkout with no override keeps its original layout.
+Paper runs default to `runs/` and Discovery data to `discovery/`. Set `WISCIENTIST_WORKSPACE` to a dedicated directory to store paper runs directly inside it and Discovery data under its `discovery/` subdirectory. Relative paths resolve from this checkout.
 
 From the WiScientist directory, these commands set the shell variables used below.
 
@@ -162,7 +174,7 @@ The research contract and the controller also provide a check by a colleague bet
 
 ## Configuration
 
-`config.toml` contains the controller settings and the commands for local executors. The Linux Codex workflow reads [codex.yaml](../../configs/wiscientist/codex.yaml) and [sandbox.yaml](../../configs/wiscientist/sandbox.yaml) from Auto-Paper2ALE. `timeout_seconds` limits one invocation. In the verification, `evidence_spotcheck_units` is the number of simulation runs that the controller repeats, `evidence_unit_timeout_s` limits one of them, and `evidence_total_budget_s` limits all of them together.
+`config.toml` contains the controller settings and the commands for local executors. The Linux Codex workflow reads [codex.yaml](configs/codex.yaml) and [sandbox.yaml](configs/sandbox.yaml). `timeout_seconds` limits one invocation. In the verification, `evidence_spotcheck_units` is the number of simulation runs that the controller repeats, `evidence_unit_timeout_s` limits one of them, and `evidence_total_budget_s` limits all of them together.
 
 ## Data availability
 

@@ -27,10 +27,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
 
-if __package__:
-    from .config_loader import experiment_root
-else:
-    from config_loader import experiment_root
+from config_loader import experiment_root
 
 try:
     import tomllib  # type: ignore[import-not-found]

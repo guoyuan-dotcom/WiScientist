@@ -18,12 +18,12 @@ class CodexConfigTests(unittest.TestCase):
         root = Path(directory.name).resolve()
         self.workspace = root / "work area"
         self.workspace.mkdir()
-        self.config = root / "configs/wiscientist/codex.yaml"
+        self.config = root / "configs/codex.yaml"
         self.config.parent.mkdir(parents=True)
         self.config.write_text(
             "model: example-model\nreasoning_effort: high\ntimeout_seconds: 3\nnetwork: true\n"
         )
-        self.enterContext(patch.object(config_loader, "_PACKAGE_ROOT", root / "modules/wiscientist"))
+        self.enterContext(patch.object(config_loader, "_PACKAGE_ROOT", root))
 
     def test_yaml_loader_is_independent_of_codex_fields(self):
         custom = self.workspace / "settings.yaml"
@@ -58,9 +58,10 @@ class CodexConfigTests(unittest.TestCase):
                 alternate.write_text(data)
                 CodexRunConfig.from_yaml(alternate)
 
-    def test_standalone_checkout_preserves_defaults(self):
+    def test_missing_project_config_is_reported(self):
         with patch.object(config_loader, "_PACKAGE_ROOT", self.workspace):
-            self.assertEqual(CodexRunConfig.from_yaml(), CodexRunConfig())
+            with self.assertRaises(FileNotFoundError):
+                CodexRunConfig.from_yaml()
 
     @unittest.skipUnless(os.name == "posix", "local runner requires POSIX")
     def test_default_file_reaches_cli_from_another_workdir(self):
@@ -75,7 +76,7 @@ class CodexConfigTests(unittest.TestCase):
             "print(json.dumps({'type': 'turn.completed'}))\n"
         )
         fake.chmod(0o700)
-        decoy = self.workspace / "configs/wiscientist/codex.yaml"
+        decoy = self.workspace / "configs/codex.yaml"
         decoy.parent.mkdir(parents=True)
         decoy.write_text("model: wrong-model\n")
         result = run_codex("测试输入", cwd=self.workspace, env={"PATH": str(self.workspace)},
